@@ -1,6 +1,6 @@
 """
 Phase 0 regression tests: security, ownership isolation, durable jobs, database
-safety and FFmpeg format/timeout handling. Each test maps to a PROJECT_AUDIT.md finding.
+safety and FFmpeg format/timeout handling. Each test maps to a docs/archive/PROJECT_AUDIT.md finding.
 """
 import io
 import os

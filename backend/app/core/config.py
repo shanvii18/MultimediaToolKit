@@ -216,7 +216,7 @@ def storage_warnings(s: Settings) -> List[str]:
     if is_local and not s.is_development and (raw.startswith("/tmp") or raw.startswith("/var/tmp")):
         warnings.append(
             f"STORAGE_DIR={s.STORAGE_DIR} is ephemeral: uploaded and generated files are lost on every "
-            "restart/redeploy. Downloads of lost files return 410 Gone. See PROJECT_STATUS.md storage plan."
+            "restart/redeploy. Downloads of lost files return 410 Gone. Set STORAGE_BACKEND=s3 for durable files (see README)."
         )
     return warnings
 

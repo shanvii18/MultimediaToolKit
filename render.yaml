@@ -1,7 +1,7 @@
 services:
   # MultimediaToolKit - FastAPI Backend Web Service (Render Free, Tier A)
   #
-  # Free-tier limitations (documented in PROJECT_STATUS.md):
+  # Free-tier limitations (documented in docs/archive/PROJECT_STATUS.md):
   #   - 512 MB RAM, shared CPU; sleeps after 15 min without traffic (~1 min cold start).
   #   - No persistent disk: files in STORAGE_DIR are lost on restart/redeploy/sleep.
   #     Lost files return 410 Gone (never a fake success). Durable object storage is planned.

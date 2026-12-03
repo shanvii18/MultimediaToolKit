@@ -4,9 +4,9 @@ Convert anything into anything: **5 formats (Text, Image, Audio, Video, Animatio
 
 - **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind, dark and light mode, responsive
 - **Backend:** FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (SQLite for local dev), a durable DB-backed job queue (optional Redis wake-ups), and S3-compatible storage
-- **Engines:** FFmpeg, faster-whisper, Kokoro-82M TTS, Tesseract OCR and Pillow, all on CPU. An optional hosted AI provider (Cloudflare Workers AI or Hugging Face) handles generative image models and image description.
+- **Engines:** FFmpeg, faster-whisper, Kokoro-82M TTS, Tesseract OCR and Pillow, all on CPU. An optional hosted AI provider (Cloudflare Workers AI or Hugging Face, plus Google Gemini for image description and speech) handles generative image models, image description and, when configured, faster cloud speech (see [Speech engines](#speech-engines)).
 
-**Live demo:** https://multimedia-tool-kit.vercel.app (free account: sign up with email and password) · **API:** https://mtk-backend.onrender.com/health · **Presenting?** See [DEMO_GUIDE.md](DEMO_GUIDE.md)
+**Live demo:** https://multimedia-tool-kit.vercel.app (free account: sign up with email and password) · **API:** https://mtk-backend.onrender.com/health · **Presenting?** See [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 
 ---
 
@@ -63,22 +63,23 @@ Code map: `backend/app/engines/registry.py` (the 20 conversions), `backend/app/e
 ## Local development
 
 ### Backend
-```bash
+```powershell
 cd backend
-python -m venv .venv && .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1                              # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 # optional: keep model weights off the system drive
-echo MODEL_CACHE_DIR=D:/MultimediaToolKit/models > .env
+Set-Content -Path .env -Value "MODEL_CACHE_DIR=D:/MultimediaToolKit/models\"
 python -m app.cli download-models                      # Whisper tiny+base, Kokoro (~330 MB)
 uvicorn app.main:app --reload                           # http://localhost:8000/docs
 ```
 System tools: **FFmpeg** (required) and **Tesseract** (for OCR modes; Windows: `winget install UB-Mannheim.TesseractOCR`). Migrations run automatically at start-up (`alembic upgrade head` also works). In development, requests without a key act as a local developer user.
 
 ### Frontend
-```bash
+```powershell
 cd frontend
 npm install
-set NEXT_PUBLIC_API_URL=http://localhost:8000            # macOS/Linux: export ...
+$env:NEXT_PUBLIC_API_URL = "http://localhost:8000"     # macOS/Linux: export NEXT_PUBLIC_API_URL=...
 npm run dev                                              # http://localhost:3000
 ```
 
@@ -111,7 +112,15 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 - **Cloudflare Workers AI** (has a free daily allowance): `AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission). Models: `@cf/black-forest-labs/flux-1-schnell` (images), `@cf/llava-hf/llava-1.5-7b-hf` (description).
 - **Hugging Face Inference**: `AI_PROVIDER=huggingface`, `HF_API_TOKEN`. Models: `black-forest-labs/FLUX.1-schnell`, `Salesforce/blip-image-captioning-large`.
 
+- **Google Gemini API** (free tier, AI Studio key): `GEMINI_API_KEY`. Used for image description and text-to-speech
+  and tried *before* Cloudflare, so Cloudflare's small daily allowance is kept for image generation.
+
 AI usage counts against your provider account. Outputs are marked `ai_generated` in their metadata.
+
+### Speech engines
+With `CLOUD_SPEECH=true` (default) **and** a provider configured, text-to-speech runs on Gemini TTS or Cloudflare
+Deepgram Aura-2, and transcription on Cloudflare Whisper large-v3-turbo. **Local Kokoro / faster-whisper are always the
+automatic fallback**, and they are the only engines used when no provider is configured.
 
 ### Accounts
 Users create their own accounts on the website (`/login` → **Create account**). API:
@@ -142,10 +151,12 @@ Backend environment (set in the Render dashboard; secrets never committed):
 - **Storage:** `STORAGE_BACKEND=local`, `STORAGE_DIR=/tmp/storage`.
 - **512 MB tuning:** `WHISPER_DEFAULT_MODEL=tiny`, `KEEP_MODELS_LOADED=false`,
   `FFMPEG_THREADS=2`, `WHISPER_CPU_THREADS=2`, `TTS_CPU_THREADS=2`.
-- **AI:** `AI_PROVIDER=none`.
+- **AI:** `AI_PROVIDER=cloudflare` (declared in `render.yaml`) with `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`
+  and optionally `GEMINI_API_KEY` set as dashboard secrets. Without them, AI modes report "needs configuration".
+- **Speed on 0.1 CPU:** `FAST_MEDIA=true` (x264 ultrafast, smaller video frames).
 
-With these settings, all 20 conversions measured at or below ~450 MB peak on short inputs. Long media may still
-exceed 512 MB on the free plan. See [DEPLOYMENT_PROGRESS.md](DEPLOYMENT_PROGRESS.md) for the migration record and limits.
+Long media may exceed 512 MB on the free plan; the per-job memory watchdog then stops the job with a clear error
+instead of letting the server crash. See [docs/archive/DEPLOYMENT_PROGRESS.md](docs/archive/DEPLOYMENT_PROGRESS.md) for the migration record.
 
 ## Licences
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSE_AUDIT.md](LICENSE_AUDIT.md). All bundled engines and models are permissively licensed. Note: `phonemizer`/`espeak-ng` (used by Kokoro) are GPL-3.0, which is fine for hosting, but don't publish Docker images without reviewing LICENSE_AUDIT.md §4.1.
+Project licence: [MIT](LICENSE). Third-party: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md). Most engines and models are permissively licensed. Exception: `phonemizer`/`espeak-ng` (used by Kokoro) are GPL-3.0, which is fine for hosting, but don't publish Docker images without reviewing docs/LICENSE_AUDIT.md §4.1.

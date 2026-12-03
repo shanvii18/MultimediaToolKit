@@ -66,7 +66,7 @@ services:
       - mtk-network
 
   # Durable job worker: runs the backend's job queue (`python -m app.worker`).
-  # It shares the backend image and the media volume. (The legacy ./worker stub is no longer used.)
+  # It shares the backend image and the media volume.
   worker:
     build:
       context: ./backend
