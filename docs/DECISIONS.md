@@ -111,3 +111,57 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `* text=auto eol=lf`, CRLF only for `.ps1`.
 - **Why:** this repo is edited on Windows (git turns LF into CRLF on checkout). A CRLF Dockerfile or shell script can break Linux builds and containers.
 - **Trade-off:** none for developers. Editors handle LF fine.
+
+---
+
+## Phase 4: Observability and API consistency
+
+### D19. JSON logs with a request ID in every line
+- **What:** `python-json-logger` formats logs as JSON in production; a middleware puts the request ID (from the client's `X-Request-ID` if it is safe, else a new UUID) in a `ContextVar` that a log filter adds to every record.
+- **Why:** with many concurrent requests, one ID lets you find every line of one request, and the user can quote the ID from an error message.
+- **Trade-off:** JSON is harder to read by eye, so development keeps plain text (`LOG_FORMAT` overrides both).
+
+### D20. Prometheus metrics labelled by route template, not URL
+- **What:** `/metrics` exposes counters and histograms whose `route` label is the template (`/api/v1/jobs/{job_id}`), and whose job labels are the conversion id.
+- **Why:** raw URLs contain ids, so every request would create a new time series (unbounded memory). Templates keep the series count fixed.
+- **Trade-off:** you cannot see per-id latency in metrics; logs (with the request ID) cover that.
+
+### D21. Worker exposes its own metrics port
+- **What:** job counters, durations and peak memory are recorded in the worker process and served on `WORKER_METRICS_PORT`.
+- **Why:** jobs run in the worker, not the API process; Prometheus counters live in process memory, so the API cannot report them.
+- **Trade-off:** one more scrape target. With the embedded worker (free tier) everything is in the API's `/metrics`.
+
+### D22. Liveness and readiness are separate
+- **What:** `/health` stays exactly `{"status":"ok"}`; `/health/ready` adds Redis, engines and version.
+- **Why:** Render, Docker and CI already depend on `/health`; changing it could restart healthy containers when an optional dependency (Redis) blips.
+- **Trade-off:** two endpoints to know about; documented in the README.
+
+### D23. One error envelope, keeping `detail`
+- **What:** every error returns `{"detail", "error": {code, message, request_id}}`.
+- **Why:** clients can switch on a stable `code` instead of parsing English text, and support can find the request by ID. `detail` stays so the existing frontend keeps working.
+- **Trade-off:** a little duplication in the body.
+
+### D24. Grafana dashboard generated from code
+- **What:** `monitoring/build_dashboard.py` writes the dashboard JSON; Compose provisions Prometheus and Grafana under the `monitoring` profile.
+- **Why:** hand-edited Grafana JSON is long and hard to review; the script keeps each panel to one readable line of PromQL.
+- **Trade-off:** edits made in the Grafana UI must be copied back into the script.
+
+
+---
+
+## Phase 5: Result cache
+
+### D25. Cache key = user + conversion + validated options + input SHA-256
+- **What:** the key hashes the caller's id, the conversion, the options *after* validation (defaults filled in, sorted) and the SHA-256 already stored for each uploaded file.
+- **Why:** content hashes make a re-upload of the same file hit the cache; hashing validated options means `{}` and the explicit defaults give the same key.
+- **Trade-off:** the cache is per user, so two users converting the same file both pay once. Sharing across users would link one user's request to another user's files (privacy), so it is not done.
+
+### D26. Redis stores a pointer to a job, not the output bytes
+- **What:** Redis holds `key → job id` with a TTL (24 h default). A hit creates a new, already-succeeded job linked to the same output assets, after checking in the database that the source job succeeded and its files still exist.
+- **Why:** outputs can be megabytes of video; storage already holds them, so Redis stays tiny. The database stays the source of truth, so a lost or stale Redis entry can never return a wrong or missing file.
+- **Trade-off:** cached jobs share output files with the original; deleting that file removes it from both (same owner), and the next request is processed again.
+
+### D27. Cache is optional and fails open
+- **What:** `RESULT_CACHE=false` by default (Compose turns it on). Unreachable Redis → normal processing, with a 30 s back-off before reconnecting; `Cache-Control: no-cache` forces a fresh run.
+- **Why:** the free-tier deployment has no Redis, and a cache outage must never stop conversions or add a connection timeout to every request.
+- **Trade-off:** AI modes are cached like the others (saves free-tier quota); the result page says when a result was reused and offers **Run again**, which sends `no-cache` for a new variation.

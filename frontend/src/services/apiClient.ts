@@ -316,13 +316,22 @@ export class ApiClient {
     return this.request<Job>(`/api/v1/jobs/${jobId}`);
   }
 
-  static async createJob(tool: string, inputAssetIds: string[] = [], paramsJson: Record<string, any> = {}, projectId?: string): Promise<Job> {
+  static async createJob(
+    tool: string,
+    inputAssetIds: string[] = [],
+    paramsJson: Record<string, any> = {},
+    projectId?: string,
+    opts: { fresh?: boolean } = {},
+  ): Promise<Job> {
     await this.waitForBackend();
     // The same Idempotency-Key on every retry: the server returns the first job, never a duplicate.
+    const headers: Record<string, string> = { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() };
+    // fresh: skip the server's result cache and convert again (e.g. a new AI variation).
+    if (opts.fresh) headers["Cache-Control"] = "no-cache";
     return this.request<Job>("/api/v1/jobs", {
       method: "POST",
       retry: true,
-      headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
+      headers,
       body: JSON.stringify({
         tool,
         input_asset_ids: inputAssetIds,

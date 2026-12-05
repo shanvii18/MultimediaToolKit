@@ -122,5 +122,7 @@ export interface Job {
   created_at: string;
   started_at?: string;
   completed_at?: string;
+  /** Set when the server reused the result of an identical earlier job (result cache). */
+  cached_from?: string | null;
   outputs?: JobOutput[];
 }

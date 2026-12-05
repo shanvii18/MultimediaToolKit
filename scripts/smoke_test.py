@@ -44,6 +44,7 @@ def request(
     body: bytes | None = None,
     content_type: str | None = None,
     timeout: float = 60,
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, bytes, dict[str, str]]:
     """Send one HTTP request; return (status, body, headers). HTTP errors are returned, not raised.
 
@@ -54,17 +55,21 @@ def request(
         req.add_header("Authorization", f"Bearer {token}")
     if content_type:
         req.add_header("Content-Type", content_type)
+    for name, value in (headers or {}).items():
+        req.add_header(name, value)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310
-            return res.status, res.read(), {k.lower(): v for k, v in res.headers.items()}
+            return (res.status, res.read(), {k.lower(): v for k, v in res.headers.items()})
     except urllib.error.HTTPError as err:
         return err.code, err.read(), {k.lower(): v for k, v in err.headers.items()}
 
 
-def json_request(method: str, url: str, token: str | None = None, payload: Any = None) -> tuple[int, Any]:
+def json_request(
+    method: str, url: str, token: str | None = None, payload: Any = None, headers: dict[str, str] | None = None
+) -> tuple[int, Any]:
     """JSON in, JSON out."""
     body = json.dumps(payload).encode() if payload is not None else None
-    status, raw, _ = request(method, url, token, body, "application/json" if body else None)
+    status, raw, _ = request(method, url, token, body, "application/json" if body else None, headers=headers)
     try:
         return status, json.loads(raw) if raw else None
     except json.JSONDecodeError:
@@ -80,7 +85,7 @@ def multipart(field: str, path: Path) -> tuple[bytes, str]:
         f'Content-Disposition: form-data; name="{field}"; filename="{path.name}"\r\n'
         f"Content-Type: {mime}\r\n\r\n"
     ).encode()
-    return head + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+    return (head + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}")
 
 
 def run(api: str, timeout: float) -> dict[str, Any]:

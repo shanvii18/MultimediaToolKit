@@ -90,6 +90,9 @@ class Job(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Client-supplied key (Idempotency-Key header): a retried submission returns the same job (0004).
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Result cache (0005): key of this request; on a cache hit, the job whose outputs were reused.
+    cache_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cached_from: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     __table_args__ = (Index("uq_jobs_user_idempotency", "user_id", "idempotency_key", unique=True),)
 

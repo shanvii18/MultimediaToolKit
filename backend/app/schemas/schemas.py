@@ -80,4 +80,5 @@ class JobResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
+    cached_from: str | None = None  # set when the result was reused from an identical earlier job
     outputs: list[JobOutputResponse] = []

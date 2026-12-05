@@ -14,6 +14,7 @@ from app.core.database import SessionLocal
 from app.engines.base import ConversionError, JobContext
 from app.engines.registry import get_spec
 from app.models.entities import Job
+from app.services import result_cache
 from app.services.storage_service import storage_service
 
 logger = logging.getLogger(__name__)
@@ -135,6 +136,7 @@ class JobRunnerService:
             job.progress_message = "Completed"
             job.completed_at = utcnow()
             db.commit()
+            result_cache.remember(job.cache_key, job.id)  # no-op unless the result cache is on
 
         except Exception as e:
             logger.error(f"Execution error for job {job_id}: {str(e)}", exc_info=not isinstance(e, ConversionError))

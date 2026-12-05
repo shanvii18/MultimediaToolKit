@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user, is_owner, owned_by, resolve_user
+from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.media_types import mime_type_for
@@ -14,6 +15,7 @@ from app.core.security import verify_download_signature
 from app.engines.registry import get_spec, list_conversions, validate_job_request
 from app.models.entities import Asset, Job, JobOutput, Project, User
 from app.schemas.schemas import AssetResponse, JobCreate, JobResponse, ProjectCreate, ProjectResponse
+from app.services import result_cache
 from app.services.job_queue import notify_new_job
 from app.services.storage_service import storage_service
 
@@ -223,8 +225,14 @@ def create_job(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+    cache_control: str | None = Header(None, alias="Cache-Control"),
 ) -> Job:
-    """Validate a conversion request and queue it durably. A worker picks it up; nothing runs in this request."""
+    """Validate a conversion request and queue it durably. A worker picks it up; nothing runs in this request.
+
+    With the result cache on, an identical earlier request (same user, conversion, options and input file
+    contents) is answered at once with an already-succeeded job (`cached_from` set). Send
+    `Cache-Control: no-cache` to force a fresh conversion.
+    """
     key = (idempotency_key or "").strip()[:64] or None
     if key:
         # A retried submission (e.g. the first response was lost on a flaky network) returns the
@@ -275,6 +283,12 @@ def create_job(
         progress=0,
         idempotency_key=key,
     )
+    if settings.result_cache_enabled:
+        job.cache_key = result_cache.cache_key(user.id, job.tool, cleaned_params, [a.checksum for a in inputs])
+        if job.cache_key and "no-cache" in (cache_control or "").lower():
+            result_cache.record("bypass")
+        elif job.cache_key:
+            _apply_cached_result(db, job, user)
     db.add(job)
     try:
         db.commit()
@@ -286,8 +300,41 @@ def create_job(
 
     # The job is now durably queued in the database; a worker (embedded or standalone)
     # claims it. Nothing runs inside this request, so restarts cannot lose it.
-    notify_new_job(job.id)
+    if job.status == "queued":
+        notify_new_job(job.id)
     return job
+
+
+def _apply_cached_result(db: Session, job: Job, user: User) -> None:
+    """Turn ``job`` into an already-succeeded copy of a cached result, if a usable one exists."""
+    assert job.cache_key
+    source_id = result_cache.lookup(job.cache_key)
+    if source_id is None:
+        result_cache.record("miss")
+        return
+    source = (
+        db.query(Job).options(joinedload(Job.outputs).joinedload(JobOutput.asset)).filter(Job.id == source_id).first()
+    )
+    usable = (
+        source is not None
+        and source.status == "succeeded"
+        and source.user_id == user.id
+        and bool(source.outputs)
+        and all(storage_service.exists(o.asset.storage_key) for o in source.outputs)
+    )
+    if not usable or source is None:
+        # The earlier job or one of its files was deleted: drop the entry and convert normally.
+        result_cache.forget(job.cache_key)
+        result_cache.record("stale")
+        return
+    now = utcnow()
+    job.status = "succeeded"
+    job.progress = 100
+    job.progress_message = "Completed (cached result)"
+    job.started_at = job.completed_at = now
+    job.cached_from = source.id
+    job.outputs = [JobOutput(asset_id=o.asset_id, output_type=o.output_type) for o in source.outputs]
+    result_cache.record("hit")
 
 
 @router.get("/jobs", response_model=list[JobResponse])
