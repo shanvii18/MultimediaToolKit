@@ -83,17 +83,17 @@ System tools: **FFmpeg** (required) and **Tesseract** (for OCR modes; Windows: `
 ```powershell
 cd frontend
 npm install
-$env:NEXT_PUBLIC_API_URL = "http://localhost:8000"     # macOS/Linux: export NEXT_PUBLIC_API_URL=...
-npm run dev                                              # http://localhost:3000
+npm run dev       # http://localhost:3000; /api/* is proxied to http://localhost:8000
+# API elsewhere? $env:API_PROXY_TARGET = "http://localhost:8010"  (macOS/Linux: export API_PROXY_TARGET=...)
 ```
 
 ### Docker (full stack, one command)
 ```powershell
-docker compose up --build      # postgres, redis, backend (API), worker, frontend
+docker compose up --build      # postgres, redis, backend (API), worker, frontend, mailpit
 # or build + start + wait + end-to-end check in one go:
 .\scripts\docker_up.ps1
 ```
-App: http://localhost:3000 · API docs: http://localhost:8000/docs. The backend image is multi-stage and runs as a
+App: http://localhost:3000 · API docs: http://localhost:8000/docs · Email inbox (password resets): http://localhost:8025. The backend image is multi-stage and runs as a
 non-root user; the worker shares it. `python scripts/smoke_test.py --api <url>` checks any running deployment
 (sign-up → upload → convert → download).
 
@@ -116,11 +116,12 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 
 | What | Result | Script |
 |---|---|---|
-| Backend tests | 206/206 pass on SQLite, 206/206 on PostgreSQL 16; 87.4% line coverage | `scripts/test_report.py` |
+| Backend tests | 237/237 pass on SQLite, 237/237 on PostgreSQL 16; 87.6% line coverage | `scripts/test_report.py` |
 | Conversion modes that work | **27/27** runnable local modes succeed end to end through the API | `scripts/bench_conversions.py` |
 | Within 5 s (click → result, warm) | **25/27**; over: `text_to_audio/speak` 5.22 s, `text_to_video/slides` 6.42 s (local Kokoro TTS on CPU) | `scripts/bench_conversions.py` |
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
 | Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
+| Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
 Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
 5 are marked *coming soon* because they need a GPU video model that no free hosted API offers. Full table:
@@ -200,24 +201,41 @@ With `CLOUD_SPEECH=true` (default) **and** a provider configured, text-to-speech
 Deepgram Aura-2, and transcription on Cloudflare Whisper large-v3-turbo. **Local Kokoro / faster-whisper are always the
 automatic fallback**, and they are the only engines used when no provider is configured.
 
-### Accounts
-Users create their own accounts on the website (`/login` → **Create account**). API:
-`POST /api/v1/auth/signup`, `POST /api/v1/auth/login` (both return a bearer token), and `POST /api/v1/auth/logout`.
-Every other `/api/v1` route requires `Authorization: Bearer <token>`.
+### Accounts and sign-in security
+Users create their own accounts on the website (`/login` → **Create account**).
+
+| Piece | How it works |
+|---|---|
+| Access token | HS256 **JWT**, 15 min (`ACCESS_TOKEN_TTL_SECONDS`), returned in the JSON body, kept **only in browser memory**, sent as `Authorization: Bearer`. The API also checks that its session is still active, so sign-out and password changes apply immediately. Roles are read from the database, never trusted from the token. |
+| Refresh token | 256-bit random, **httpOnly cookie** `mtk_refresh` (path `/api/v1/auth`, `SameSite=Lax`, `Secure` outside development), stored only as SHA-256. **Rotated on every use**; presenting a spent token again revokes the whole session (reuse detection), except a 10 s grace for two tabs refreshing at once. |
+| CSRF | The data API uses header auth, which browsers never send by themselves. `/refresh` and `/logout` accept the cookie only with an `X-CSRF-Token` header equal to the readable `mtk_csrf` cookie (double-submit). |
+| Same-origin proxy | `next.config.mjs` proxies `/api/*`, `/health`, `/docs` to the API (`API_PROXY_TARGET`), so the refresh cookie is first-party on Vercel and needs no cross-site cookie settings. Large uploads/downloads go straight to `NEXT_PUBLIC_API_URL` when it is set. |
+| Password reset | `/forgot-password` emails a single-use link (30 min, SHA-256 stored, older links stop working). Same answer for unknown emails; the email is sent after the response, so timing reveals nothing. A reset signs the account out everywhere. Dev: **Mailpit** inbox at http://localhost:8025 (Compose); prod: any SMTP relay, e.g. Brevo's free plan. |
+| Roles | `user` and `admin`. Admins get `/admin` (users, roles, force sign-out, stats) and `/api/v1/admin/*`; everyone else gets 403. |
+
+API: `POST /api/v1/auth/signup | login | refresh | logout | logout-all`,
+`POST /api/v1/auth/password/forgot | reset | change`, `GET|PATCH /api/v1/admin/users`, `POST /api/v1/admin/users/{id}/sign-out`,
+`GET /api/v1/admin/stats`. CLI invite keys and session tokens issued before JWTs still work until they expire.
+
+Check the whole flow end to end through the frontend proxy (results in [`results/auth_flow.md`](results/auth_flow.md)):
+```powershell
+python scripts/check_auth_flow.py --base http://localhost:3000 --mailpit http://localhost:8025
+```
 
 Admin helpers:
 ```bash
 cd backend
+python -m app.cli set-role --email you@example.com --role admin   # make the first admin
 python -m app.cli list-users
 python -m app.cli set-password --email owner@example.com   # give an existing account a password
-python -m app.cli revoke --email someone@example.com       # sign a user out everywhere
+python -m app.cli revoke --email someone@example.com       # revoke a user's CLI access keys
 ```
 
 ## Deployment (all free tiers)
 
 | Part | Service | Notes |
 |---|---|---|
-| Frontend | **Vercel Hobby** | Root directory `frontend`. `NEXT_PUBLIC_API_URL=https://mtk-backend.onrender.com` (applied at build time) |
+| Frontend | **Vercel Hobby** | Root directory `frontend`. `NEXT_PUBLIC_API_URL=https://mtk-backend.onrender.com` (build time); `/api/*` is proxied to it (or to `API_PROXY_TARGET`) so auth cookies are first-party |
 | Backend | **Render Free** (Docker, Oregon) | [`render.yaml`](render.yaml), 512 MB RAM, sleeps after 15 min idle (~1 min cold start) |
 | Database | **Neon Free** PostgreSQL 18 (Oregon, pooled) | Persistent; Alembic migrations run automatically at start-up |
 | Files | Render local `/tmp/storage` | Temporary: cleared on restart or sleep. Old downloads return 410 Gone |
@@ -226,6 +244,8 @@ Backend environment (set in the Render dashboard; secrets never committed):
 - **Secrets and URLs:** `DATABASE_URL` (Neon pooled URL), `SIGNING_SECRET` (random, at least 32 characters),
   `ALLOWED_ORIGINS` and `FRONTEND_URL` (the Vercel URL).
 - **Mode:** `ENVIRONMENT=production`, `AUTH_MODE=access_key`, `EMBEDDED_WORKER=true`.
+- **Email (password reset, optional):** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
+  (e.g. Brevo free SMTP relay). Without them, reset requests are accepted but no email is sent (logged as an error).
 - **Storage:** `STORAGE_BACKEND=local`, `STORAGE_DIR=/tmp/storage`.
 - **512 MB tuning:** `WHISPER_DEFAULT_MODEL=tiny`, `KEEP_MODELS_LOADED=false`,
   `FFMPEG_THREADS=2`, `WHISPER_CPU_THREADS=2`, `TTS_CPU_THREADS=2`.

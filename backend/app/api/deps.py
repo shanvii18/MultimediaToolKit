@@ -8,6 +8,9 @@ from app.core.config import AUTH_MODE_DEV_OPEN, settings
 from app.core.database import get_db
 from app.core.security import authenticate_access_key, get_or_create_dev_user, is_dev_user
 from app.models.entities import User
+from app.services.auth_sessions import looks_like_jwt, user_for_access_token
+
+ADMIN_ROLE = "admin"
 
 
 def _extract_key(authorization: str | None, x_access_key: str | None) -> str | None:
@@ -25,7 +28,8 @@ def resolve_user(db: Session, authorization: str | None, x_access_key: str | Non
     """
     raw_key = _extract_key(authorization, x_access_key)
     if raw_key:
-        user = authenticate_access_key(db, raw_key)
+        # JWT access token (browser sign-in) or opaque access key (CLI invite / pre-JWT session token).
+        user = user_for_access_token(db, raw_key) if looks_like_jwt(raw_key) else authenticate_access_key(db, raw_key)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session has expired. Please sign in again."
@@ -56,6 +60,13 @@ def get_optional_user(
     x_access_key: str | None = Header(None),
 ) -> User | None:
     return resolve_user(db, authorization, x_access_key)
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    """Only accounts with role "admin" (set with ``python -m app.cli set-role``)."""
+    if user.role != ADMIN_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This action needs an administrator account.")
+    return user
 
 
 def owned_by(column: InstrumentedAttribute[str | None], user: User) -> ColumnElement[bool]:

@@ -52,8 +52,33 @@ class Settings(BaseSettings):
     # Public sign-up / sign-in abuse limits (per client IP / per email, in-memory)
     SIGNUP_RATE_LIMIT_PER_HOUR: int = 10
     LOGIN_RATE_LIMIT_PER_15_MIN: int = 10
-    # Used only to print invite links from the CLI.
+    # Public site URL: invite links (CLI) and password-reset links in emails.
     FRONTEND_URL: str = "http://localhost:3000"
+
+    # ---- Sign-in sessions (Phase 6) ----
+    # Short-lived JWT access token (HS256) sent as a Bearer header; kept only in browser memory.
+    # Signed with JWT_SECRET, or SIGNING_SECRET when JWT_SECRET is empty.
+    JWT_SECRET: str = ""
+    ACCESS_TOKEN_TTL_SECONDS: int = 900  # 15 min
+    # Long-lived refresh token in an httpOnly cookie; rotated on every use (one-time tokens).
+    REFRESH_TOKEN_TTL_DAYS: int = 30
+    # Two browser tabs refreshing at the same moment both present the same token; a reuse within this
+    # window is answered with 401 (the tab retries with the new cookie) instead of being treated as theft.
+    REFRESH_REUSE_GRACE_SECONDS: int = 10
+    # Cookie flags. COOKIE_SECURE unset -> Secure everywhere except ENVIRONMENT=development (plain http).
+    COOKIE_SECURE: bool | None = None
+    COOKIE_SAMESITE: str = "lax"  # lax | strict | none (none needs Secure)
+    # Password reset by email
+    PASSWORD_RESET_TTL_MINUTES: int = 30
+    PASSWORD_RESET_RATE_LIMIT_PER_HOUR: int = 5
+    # Outgoing email (generic SMTP: Mailpit in development, e.g. Brevo's free SMTP relay in production).
+    # Empty SMTP_HOST -> emails are not sent; in development the reset link is logged instead.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_STARTTLS: bool = True
+    SMTP_FROM: str = "MultimediaToolKit <no-reply@localhost>"
 
     # ---- Job processing ----
     # Run the job worker loop inside the API process (single-service deployments such as Render Free).
@@ -228,6 +253,14 @@ class Settings(BaseSettings):
         return AUTH_MODE_DEV_OPEN if self.is_development else AUTH_MODE_ACCESS_KEY
 
     @property
+    def cookie_secure(self) -> bool:
+        return (not self.is_development) if self.COOKIE_SECURE is None else self.COOKIE_SECURE
+
+    @property
+    def jwt_secret(self) -> str:
+        return self.JWT_SECRET or self.SIGNING_SECRET
+
+    @property
     def cors_origins(self) -> list[str]:
         if self.ALLOWED_ORIGINS.strip() == "*":
             return ["*"]
@@ -247,6 +280,15 @@ def validate_settings(s: Settings) -> list[str]:
             errors.append("AUTH_MODE=dev_open is only allowed when ENVIRONMENT=development.")
         if not s.SIGNING_SECRET or len(s.SIGNING_SECRET) < 32:
             errors.append("SIGNING_SECRET (at least 32 characters) is required outside development.")
+        if s.JWT_SECRET and len(s.JWT_SECRET) < 32:
+            errors.append("JWT_SECRET must be at least 32 characters (or leave it empty to use SIGNING_SECRET).")
+    samesite = s.COOKIE_SAMESITE.strip().lower()
+    if samesite not in ("lax", "strict", "none"):
+        errors.append(f"COOKIE_SAMESITE must be lax, strict or none, got '{s.COOKIE_SAMESITE}'.")
+    elif samesite == "none" and not s.cookie_secure:
+        errors.append("COOKIE_SAMESITE=none requires Secure cookies (COOKIE_SECURE=true, served over https).")
+    if s.ACCESS_TOKEN_TTL_SECONDS < 60 or s.REFRESH_TOKEN_TTL_DAYS < 1:
+        errors.append("ACCESS_TOKEN_TTL_SECONDS must be >= 60 and REFRESH_TOKEN_TTL_DAYS >= 1.")
     backend = s.STORAGE_BACKEND.strip().lower()
     if backend not in ("local", "s3"):
         errors.append(f"STORAGE_BACKEND must be 'local' or 's3', got '{s.STORAGE_BACKEND}'.")

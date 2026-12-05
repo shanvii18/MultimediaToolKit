@@ -53,6 +53,8 @@ JOB_PEAK_MEMORY = Histogram(
 )
 QUEUE_DEPTH = Gauge("mtk_jobs_in_state", "Jobs currently in a state (sampled on scrape)", ["status"])
 CACHE_EVENTS = Counter("mtk_result_cache_total", "Result cache lookups", ["outcome"])
+# login_ok, login_failed, signup, refresh, refresh_reuse, logout, password_reset_requested, password_reset, ...
+AUTH_EVENTS = Counter("mtk_auth_events_total", "Authentication events", ["event"])
 
 
 def new_request_id(incoming: str | None) -> str:

@@ -41,6 +41,15 @@ services:
         generateValue: true
       - key: AUTH_MODE
         value: access_key
+      # Password-reset emails (optional): any SMTP relay, e.g. Brevo free plan. Set in the dashboard.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
       - key: EMBEDDED_WORKER
         value: "true"
       # Storage: "local" = ephemeral /tmp on Render Free (files lost on restart -> honest 410).

@@ -10,6 +10,7 @@ from fastapi.responses import Response
 
 from app.api.errors import register_error_handlers, unhandled_error_response
 from app.api.routes.health import router as health_router
+from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.router import router as api_v1_router
 from app.core.config import settings
@@ -43,7 +44,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 OPENAPI_TAGS = [
-    {"name": "Authentication", "description": "Email + password accounts. Sign-in returns a bearer token."},
+    {
+        "name": "Authentication",
+        "description": "Email + password accounts. Sign-in returns a 15-minute JWT access token (Bearer) and sets "
+        "a rotating refresh token in an httpOnly cookie; `/refresh` needs the `X-CSRF-Token` header.",
+    },
+    {"name": "Admin", "description": "Administrator-only: users, roles, forced sign-out, stats."},
     {"name": "MultimediaToolKit API v1", "description": "Projects, media uploads, conversion jobs and downloads."},
     {"name": "Health", "description": "Liveness (`/health`), readiness (`/health/ready`) and Prometheus `/metrics`."},
 ]
@@ -85,20 +91,22 @@ async def unhandled_errors_as_json(request: Request, call_next: Callable[[Reques
 
 app.middleware("http")(request_context_middleware)
 
-# Authentication uses the Authorization header (no cookies), so credentialed cross-origin
-# requests are never needed or allowed.
+# The data API authenticates with the Authorization header. The refresh cookie is only used on
+# /api/v1/auth/* through the same-origin frontend proxy (Next.js rewrites), so credentialed
+# cross-origin requests are still never needed or allowed.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX or None,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[
         "Authorization",
         "Content-Type",
         "X-Access-Key",
         "Idempotency-Key",
         "Cache-Control",
+        "X-CSRF-Token",
         REQUEST_ID_HEADER,
     ],
     expose_headers=["Content-Disposition", REQUEST_ID_HEADER],
@@ -107,6 +115,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(api_v1_router)
 app.include_router(auth_router)
+app.include_router(admin_router)
 
 
 @app.get("/", tags=["Health"])

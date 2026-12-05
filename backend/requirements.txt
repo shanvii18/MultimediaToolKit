@@ -6,6 +6,7 @@ psycopg2-binary>=2.9.9,<3.0.0
 httpx>=0.27.0,<1.0.0
 sqlalchemy>=2.0.30,<3.0.0
 python-multipart>=0.0.9
+PyJWT>=2.8,<3.0                 # Phase 6: HS256 access tokens
 
 # Phase 1: storage, migrations
 alembic>=1.13,<2.0

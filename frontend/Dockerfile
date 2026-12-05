@@ -18,10 +18,14 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# NEXT_PUBLIC_* values are inlined into the browser bundle at BUILD time, so the API URL
-# must be a build argument (a runtime environment variable would be ignored).
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+# NEXT_PUBLIC_* values are inlined into the browser bundle and the /api proxy target into the route
+# manifest at BUILD time, so both must be build arguments (runtime environment variables are ignored).
+#   API_PROXY_TARGET     API address seen from this server (/api/* is proxied there: same-origin cookies)
+#   NEXT_PUBLIC_API_URL  API address seen from the browser (direct large uploads/downloads); may be empty
+ARG API_PROXY_TARGET=http://localhost:8000
+ARG NEXT_PUBLIC_API_URL=
+ENV API_PROXY_TARGET=${API_PROXY_TARGET} \
+    NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_TELEMETRY_DISABLED=1
 
 RUN npm run build

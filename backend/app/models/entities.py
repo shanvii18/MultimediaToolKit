@@ -133,6 +133,52 @@ class AccessKey(Base):
     user: Mapped[User] = relationship()
 
 
+class AuthSession(Base):
+    """One signed-in device (0006). Access JWTs carry its id (``sid``), so revoking it signs that device out
+    at once; its refresh tokens form one rotation family."""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # absolute limit; rotation never extends it
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # logout | logout_all | password_reset | password_change | refresh_reuse | role_change
+    revoke_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class RefreshToken(Base):
+    """One-time refresh token (only its SHA-256 is stored). ``used_at`` is set when it is rotated."""
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    session_id: Mapped[str] = mapped_column(String(36), ForeignKey("auth_sessions.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    session: Mapped[AuthSession] = relationship()
+
+
+class PasswordResetToken(Base):
+    """Single-use, short-lived password reset token sent by email (only its SHA-256 is stored)."""
+
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class JobLease(Base):
     """Worker lease for a running job: who holds it and when it last sent a heartbeat.
 

@@ -5,6 +5,7 @@ Admin CLI. Everyday accounts are created by users themselves (public sign-up on 
 
     python -m app.cli invite --email friend@example.com [--label "Portfolio reviewer"]
     python -m app.cli revoke --email friend@example.com
+    python -m app.cli set-role --email owner@example.com --role admin   # first admin (then use /api/v1/admin)
     python -m app.cli list-users
     python -m app.cli download-models [--whisper tiny base small]
 
@@ -76,6 +77,22 @@ def _set_password(email: str) -> int:
     return 0
 
 
+def _set_role(email: str, role: str) -> int:
+    """Make an account an administrator (or a normal user again)."""
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == email.strip().lower()).first()
+        if not user or user.email == DEV_USER_EMAIL:
+            print(f"Error: no account for {email}.", file=sys.stderr)
+            return 1
+        user.role = role
+        db.commit()
+    finally:
+        db.close()
+    print(f"{email} is now role={role}.")
+    return 0
+
+
 def _list_users() -> int:
     db = SessionLocal()
     try:
@@ -117,6 +134,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("list-users", help="List users")
     p_pw = sub.add_parser("set-password", help="Set the password of an existing account")
     p_pw.add_argument("--email", required=True)
+    p_role = sub.add_parser("set-role", help="Make an account an admin (or a normal user)")
+    p_role.add_argument("--email", required=True)
+    p_role.add_argument("--role", required=True, choices=["user", "admin"])
     p_dl = sub.add_parser("download-models", help="Download CPU model weights into MODEL_CACHE_DIR")
     p_dl.add_argument("--whisper", nargs="*", default=["tiny", "base"], help="Whisper sizes (tiny base small)")
 
@@ -127,6 +147,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _revoke(args.email)
     if args.command == "set-password":
         return _set_password(args.email)
+    if args.command == "set-role":
+        return _set_role(args.email, args.role)
     if args.command == "download-models":
         return _download_models(args.whisper)
     return _list_users()

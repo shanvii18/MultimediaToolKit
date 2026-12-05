@@ -179,3 +179,38 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `bench_conversions.py` sends `Cache-Control: no-cache` (so the result cache never flatters the numbers), reports run 1 (cold: model load) separately from the median of later runs (warm), and times click → result as the browser sees it.
 - **Why:** an honest number for "how long does a user wait"; cache speed-up is measured separately in `bench_cache.py`.
 - **Trade-off:** results depend on the machine; each results file records it. Tried and rejected: switching Kokoro to fp16/fp32 weights or fixing thread counts; interleaved runs showed no reliable gain on this CPU, so the smaller int8 model (less RAM on 512 MB servers) stays.
+
+---
+
+## Phase 6: Sign-in security
+
+### D30. Short-lived JWT access token + opaque rotating refresh token
+- **What:** a 15-minute HS256 JWT (`sub`, `sid`, `role`, `iat`, `exp`, `iss`, `typ`) for API calls, and a random 256-bit refresh token (SHA-256 stored) that is single-use: every `/refresh` spends it and issues a new one. Only HS256 is accepted on decode (no `alg: none`/algorithm confusion).
+- **Why:** a leaked access token is useful for minutes, not 30 days (the old opaque session token's lifetime). Rotation means a stolen refresh token is detected the moment either party uses a spent one, and then the whole session (token family) is revoked.
+- **Trade-off:** more moving parts than one long-lived token (refresh logic in the client, three new tables). Two tabs refreshing at the same instant would look like reuse, so a spent token used again within 10 s gets a plain 401 (`refresh_race`, the tab retries) instead of revoking the session; that 10 s window is the cost.
+
+### D31. Not purely stateless: each request also checks the session row
+- **What:** after verifying the JWT, the API loads the user and its `auth_sessions` row in one indexed query and rejects revoked or expired sessions. The `role` claim is informational; the database role is used.
+- **Why:** sign-out, "sign out everywhere", admin force sign-out, password reset and role changes take effect immediately. The API already loaded the user from the database on every request, so the extra cost is a join, not a new round trip (measured `/me` median 16.7 ms through the proxy, `results/auth_flow.md`).
+- **Trade-off:** gives up the "no database lookup" property of JWTs. That property matters when many services verify tokens; here one API does, and instant revocation matters more.
+
+### D32. Refresh token in an httpOnly cookie, access token in memory, CSRF double-submit
+- **What:** `mtk_refresh` is httpOnly, path `/api/v1/auth`, SameSite=Lax, Secure outside development. The access token lives only in a JavaScript variable (not localStorage). `/refresh` and cookie-only `/logout` require `X-CSRF-Token` = the readable `mtk_csrf` cookie.
+- **Why:** XSS cannot read the long-lived credential; a page reload recovers the session via the cookie. Header-authenticated endpoints are not CSRF-able, so CSRF protection is only needed where the cookie is accepted.
+- **Trade-off:** an XSS bug can still act as the user while the page is open (true of any browser session); short access-token lifetime and React's output escaping limit the damage.
+
+### D33. Same-origin `/api` proxy instead of cross-site cookies
+- **What:** Next.js rewrites `/api/*`, `/health`, `/docs`, `/openapi.json` to `API_PROXY_TARGET` (Vercel in production, the `backend` container in Compose). Uploads and downloads still go directly to `NEXT_PUBLIC_API_URL` when it is set.
+- **Why:** Vercel (`*.vercel.app`) and Render (`*.onrender.com`) are different sites; a cross-site refresh cookie would need `SameSite=None` and is blocked by browsers that block third-party cookies. Through the proxy it is a first-party cookie and CORS is not involved.
+- **Trade-off:** one extra hop for API calls. Large media skips the proxy so request-size and timeout limits of the hosting proxy never apply to uploads.
+
+### D34. Password reset by email, no account enumeration
+- **What:** `/password/forgot` always answers 202 with the same text; the token (256-bit, 30 min, single use, SHA-256 stored, older ones invalidated) is emailed from a background task after the response. A reset revokes every session. Rate limits: per IP and per email.
+- **Why:** an attacker learns nothing about which emails have accounts (body and timing are the same), and a reset cleans out any session an attacker may hold.
+- **Trade-off:** generic SMTP instead of a provider SDK: Mailpit locally (no email leaves the machine), any free relay (e.g. Brevo, no card) in production. Without SMTP configured the request is accepted but nothing is sent; development logs the link instead.
+
+### D35. Two roles, enforced on the server, first admin via CLI
+- **What:** `user` and `admin`; `require_admin` guards `/api/v1/admin/*`. The first admin is made with `python -m app.cli set-role`; admins cannot remove their own admin role.
+- **Why:** no "first sign-up becomes admin" race on a public site, and no way to lock out the last admin by accident. The UI only hides controls; the API enforces access (a forged `role: admin` claim gets 403, tested).
+- **Trade-off:** no fine-grained permissions; two roles cover what this app needs.
+

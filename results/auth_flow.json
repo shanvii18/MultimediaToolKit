@@ -1,0 +1,96 @@
+{
+  "measured_at": "2026-12-05T19:01:55+00:00",
+  "base": "http://localhost:3005",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "checks_passed": 15,
+  "checks_total": 15,
+  "checks": [
+    {
+      "check": "sign-up returns 201 and a JWT access token",
+      "passed": true
+    },
+    {
+      "check": "refresh token is only in a cookie",
+      "passed": true
+    },
+    {
+      "check": "/me works with the access token through the proxy",
+      "passed": true
+    },
+    {
+      "check": "refresh rotates the cookie every time",
+      "passed": true
+    },
+    {
+      "check": "refresh without X-CSRF-Token is refused (403)",
+      "passed": true
+    },
+    {
+      "check": "reusing a spent refresh token is detected",
+      "passed": true
+    },
+    {
+      "check": "...and the whole session is revoked",
+      "passed": true
+    },
+    {
+      "check": "sign-in works",
+      "passed": true
+    },
+    {
+      "check": "forgot-password answers 202",
+      "passed": true
+    },
+    {
+      "check": "reset with the emailed link succeeds",
+      "passed": true
+    },
+    {
+      "check": "reset signs out existing sessions at once",
+      "passed": true
+    },
+    {
+      "check": "old password refused, new password accepted",
+      "passed": true
+    },
+    {
+      "check": "reset link is single-use",
+      "passed": true
+    },
+    {
+      "check": "admin API refuses a normal user (403)",
+      "passed": true
+    },
+    {
+      "check": "sign-out ends the session immediately",
+      "passed": true
+    }
+  ],
+  "latency_ms": {
+    "signup": {
+      "median_ms": 337.4,
+      "max_ms": 337.4,
+      "n": 1
+    },
+    "login": {
+      "median_ms": 82.2,
+      "max_ms": 93.4,
+      "n": 3
+    },
+    "me": {
+      "median_ms": 16.7,
+      "max_ms": 32.9,
+      "n": 20
+    },
+    "refresh": {
+      "median_ms": 18.8,
+      "max_ms": 33.4,
+      "n": 20
+    },
+    "logout": {
+      "median_ms": 28.3,
+      "max_ms": 28.3,
+      "n": 1
+    }
+  }
+}

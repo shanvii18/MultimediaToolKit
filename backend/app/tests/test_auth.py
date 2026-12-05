@@ -12,9 +12,9 @@ from app.core import config as config_module
 from app.core.clock import utcnow
 from app.core.database import SessionLocal
 from app.core.passwords import hash_password, verify_password
-from app.core.security import create_access_key, hash_access_key
+from app.core.security import create_access_key
 from app.main import app
-from app.models.entities import AccessKey, User
+from app.models.entities import AuthSession, RefreshToken, User
 
 client = TestClient(app)
 settings = config_module.settings
@@ -58,15 +58,20 @@ def test_signup_creates_account_and_session():
     r = signup(addr)
     assert r.status_code == 201, r.text
     body = r.json()
-    assert body["user"]["email"] == addr.lower() and body["token"].startswith("mtk_")
+    assert body["user"]["email"] == addr.lower() and body["token"] == body["access_token"]
+    assert body["token_type"] == "bearer" and body["expires_in"] == settings.ACCESS_TOKEN_TTL_SECONDS
     me = client.get("/api/v1/me", headers=bearer(body["token"]))
     assert me.status_code == 200 and me.json()["email"] == addr.lower()
+    refresh_cookie = r.cookies.get("mtk_refresh")
+    assert refresh_cookie and refresh_cookie not in r.text  # refresh token only in the httpOnly cookie
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.email == addr.lower()).one()
         assert user.password_hash.startswith("scrypt$") and PASSWORD not in user.password_hash
-        key = db.query(AccessKey).filter(AccessKey.user_id == user.id).one()
-        assert key.key_hash == hash_access_key(body["token"]) and key.expires_at > utcnow()
+        session = db.query(AuthSession).filter(AuthSession.user_id == user.id).one()
+        assert session.expires_at > utcnow() and session.revoked_at is None
+        stored = db.query(RefreshToken).filter(RefreshToken.session_id == session.id).one()
+        assert stored.token_hash != refresh_cookie and len(stored.token_hash) == 64  # only the SHA-256 is stored
     finally:
         db.close()
 
@@ -102,7 +107,7 @@ def test_login_success_and_generic_failures():
     addr = email()
     signup(addr)
     ok = login(addr.upper())
-    assert ok.status_code == 200 and ok.json()["token"].startswith("mtk_")
+    assert ok.status_code == 200 and ok.json()["token"].count(".") == 2  # a JWT
     wrong = login(addr, "wrong password!")
     unknown = login(email(), PASSWORD)
     assert wrong.status_code == unknown.status_code == 401
@@ -117,11 +122,12 @@ def test_logout_revokes_the_session():
 
 
 def test_expired_session_is_rejected():
-    token = signup(email()).json()["token"]
+    body = signup(email()).json()
+    token = body["token"]
     db = SessionLocal()
     try:
-        key = db.query(AccessKey).filter(AccessKey.key_hash == hash_access_key(token)).one()
-        key.expires_at = utcnow() - timedelta(seconds=1)
+        session = db.query(AuthSession).filter(AuthSession.user_id == body["user"]["id"]).one()
+        session.expires_at = utcnow() - timedelta(seconds=1)
         db.commit()
     finally:
         db.close()

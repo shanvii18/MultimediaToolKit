@@ -1,6 +1,6 @@
 # MultimediaToolKit: the whole stack with one command.
 #
-#   docker compose up --build            # postgres, redis, backend (API), worker, frontend
+#   docker compose up --build            # postgres, redis, backend (API), worker, frontend, mailpit
 #   open http://localhost:3000           # app      (API docs: http://localhost:8000/docs)
 #
 # Optional profiles (added in later phases) start extra services, e.g. `--profile monitoring`.
@@ -18,6 +18,14 @@ x-backend-env: &backend-env
   MODEL_CACHE_DIR: /app/models
   SIGNING_SECRET: ${SIGNING_SECRET:-}
   AUTH_MODE: ${AUTH_MODE:-}
+  # Password-reset emails go to Mailpit (inbox: http://localhost:8025); nothing leaves your machine.
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-MultimediaToolKit <no-reply@localhost>}
+  JWT_SECRET: ${JWT_SECRET:-}
   AI_PROVIDER: ${AI_PROVIDER:-none}
   CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
   CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
@@ -102,11 +110,23 @@ services:
       backend: { condition: service_healthy }   # backend applies the migrations first
     networks: [mtk-network]
 
+  # Local SMTP server + web inbox for password-reset emails (development only).
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: mtk-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web inbox
+      - "1025:1025"   # SMTP
+    networks: [mtk-network]
+
   frontend:
     build:
       context: ./frontend
       args:
-        # Inlined into the browser bundle at build time: the URL the *browser* uses to reach the API.
+        # /api/* is proxied by the Next.js server to the backend container (same-origin refresh cookie).
+        API_PROXY_TARGET: http://backend:8000
+        # The URL the *browser* uses for direct large uploads/downloads (inlined at build time).
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     image: mtk-frontend:local
     container_name: mtk-frontend

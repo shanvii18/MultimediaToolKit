@@ -9,7 +9,6 @@ import hashlib
 import hmac
 import secrets
 import time
-from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -80,17 +79,8 @@ def authenticate_access_key(db: Session, raw_key: str) -> User | None:
     return db.query(User).filter(User.id == key.user_id).first()
 
 
-SESSION_LABEL = "session"
-SESSION_TTL = timedelta(days=30)
-
-
-def create_session_token(db: Session, user: User) -> tuple[str, datetime]:
-    """Issue a new expiring sign-in session token for ``user``. Returns (raw_token, expires_at)."""
-    raw = generate_access_key()
-    expires = utcnow() + SESSION_TTL
-    db.add(AccessKey(user_id=user.id, key_hash=hash_access_key(raw), label=SESSION_LABEL, expires_at=expires))
-    db.commit()
-    return raw, expires
+# Sign-in sessions moved to JWT + refresh tokens (app/services/auth_sessions.py). Opaque session tokens
+# issued before that (access_keys rows labelled "session") stay valid until they expire.
 
 
 def revoke_token(db: Session, raw_key: str) -> bool:

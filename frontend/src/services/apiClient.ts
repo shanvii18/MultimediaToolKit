@@ -1,6 +1,12 @@
 import { Project, Asset, Job, Conversion } from "@/types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+/**
+ * Same origin: next.config.mjs proxies /api, /health and /docs to the API (API_PROXY_TARGET), so the
+ * refresh cookie is a first-party cookie and no cross-site cookie settings are needed.
+ */
+export const API_BASE = "";
+/** Large uploads and downloads go straight to the API when its public URL is known (no proxy hop/limits). */
+export const DIRECT_API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export interface Me {
   id: string;
@@ -10,33 +16,111 @@ export interface Me {
 }
 
 export interface AuthSession {
-  token: string;
+  access_token: string;
+  token_type: string;
+  expires_in: number;
   expires_at: string;
   user: { id: string; email: string; role: string };
 }
 
-/** Session token from email + password sign-in, sent as a Bearer header. */
-const SESSION_STORAGE = "mtk_session";
-// Older builds stored an invite access key here; it is cleared on first load.
-const LEGACY_KEY_STORAGE = "mtk_access_key";
-
-function getSessionToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(SESSION_STORAGE);
-  } catch (_) {
-    return null;
-  }
+export interface AdminUser {
+  id: string;
+  email: string;
+  role: "user" | "admin" | string;
+  created_at: string;
+  has_password: boolean;
+  active_sessions: number;
+  jobs: number;
 }
 
-function authHeaders(): Record<string, string> {
-  const token = getSessionToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+export interface AdminStats {
+  users: number;
+  admins: number;
+  active_sessions: number;
+  jobs_by_status: Record<string, number>;
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in session
+//   access token  - 15-minute JWT, kept ONLY in this module's memory (never localStorage, so an XSS
+//                   bug cannot read a long-lived credential from storage)
+//   refresh token - httpOnly cookie set by the API; JavaScript never sees it
+//   mtk_csrf      - readable cookie echoed in X-CSRF-Token when refreshing (double-submit CSRF check);
+//                   its presence also tells us a session probably exists after a page reload
+// ---------------------------------------------------------------------------
+const CSRF_COOKIE = "mtk_csrf";
+let accessToken: string | null = null;
+let accessExpiresAt = 0; // epoch ms
+let refreshing: Promise<boolean> | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const hit = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
+}
+
+function hasSessionCookie(): boolean {
+  return !!readCookie(CSRF_COOKIE);
+}
+
+function setAccess(session: AuthSession): void {
+  accessToken = session.access_token;
+  accessExpiresAt = Date.now() + session.expires_in * 1000;
+}
+
+function clearAccess(): void {
+  accessToken = null;
+  accessExpiresAt = 0;
+}
+
+/** New access token from the refresh cookie. One request at a time, shared by every caller. */
+async function refreshAccess(): Promise<boolean> {
+  if (!hasSessionCookie()) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let res: Response;
+        try {
+          res = await fetchOnce(
+            `${API_BASE}/api/v1/auth/refresh`,
+            { method: "POST", headers: { "X-CSRF-Token": readCookie(CSRF_COOKIE) || "" } },
+            DEFAULT_TIMEOUT_MS,
+          );
+        } catch (_) {
+          return false; // offline: keep the session, the next call tries again
+        }
+        if (res.ok) {
+          setAccess((await res.json()) as AuthSession);
+          return true;
+        }
+        let reason = "";
+        try {
+          reason = (await res.json())?.error?.reason || "";
+        } catch (_) {}
+        // Another tab rotated the refresh cookie a moment ago: retry once with the new cookie.
+        if (reason !== "refresh_race") break;
+        await sleep(300);
+      }
+      clearAccess();
+      return false;
+    })().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  // Refresh shortly before expiry so requests never carry a token that dies in flight.
+  if ((!accessToken || Date.now() > accessExpiresAt - 30000) && hasSessionCookie()) await refreshAccess();
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 }
 
 if (typeof window !== "undefined") {
   try {
-    window.localStorage.removeItem(LEGACY_KEY_STORAGE);
+    // Older builds kept bearer tokens in localStorage; they are no longer used.
+    window.localStorage.removeItem("mtk_session");
+    window.localStorage.removeItem("mtk_access_key");
   } catch (_) {}
 }
 
@@ -158,7 +242,6 @@ async function sendWithRetry(url: string, init: RequestInit, retry: boolean, tim
       throw err;
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError("Network error.", "network");
-      if (err.kind === "auth") notifyUnauthorized();
       if (!retry || !err.transient || attempt >= RETRY_DELAYS_MS.length) {
         if (err.transient) setBackendStatus("unreachable");
         throw err;
@@ -177,14 +260,37 @@ function newIdempotencyKey(): string {
   }
 }
 
+/**
+ * Send with the current access token. On 401 the token is refreshed once and the request repeated;
+ * only if that fails is the user asked to sign in again.
+ */
+async function sendAuthed(url: string, init: RequestInit, retry: boolean, timeoutMs: number): Promise<Response> {
+  const send = async () =>
+    sendWithRetry(url, { ...init, headers: { ...(await authHeaders()), ...((init.headers as Record<string, string>) || {}) } }, retry, timeoutMs);
+  try {
+    return await send();
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.kind !== "auth") throw e;
+    if (accessToken && (await refreshAccess())) {
+      try {
+        return await send();
+      } catch (again) {
+        if (again instanceof ApiError && again.kind === "auth") notifyUnauthorized();
+        throw again;
+      }
+    }
+    notifyUnauthorized();
+    throw e;
+  }
+}
+
 export class ApiClient {
   private static async request<T>(endpoint: string, options: RequestOpts = {}): Promise<T> {
     const { retry, timeoutMs, ...init } = options;
     const method = (init.method || "GET").toUpperCase();
-    const headers = { ...authHeaders(), ...((init.headers as Record<string, string>) || {}) };
-    const res = await sendWithRetry(
+    const res = await sendAuthed(
       `${API_BASE}${endpoint}`,
-      { ...init, headers },
+      init,
       retry ?? (method === "GET" || method === "HEAD"),
       timeoutMs ?? DEFAULT_TIMEOUT_MS,
     );
@@ -197,46 +303,101 @@ export class ApiClient {
     await this.request<{ status: string }>("/health", { retry: true, timeoutMs: 20000 });
   }
 
-  // Accounts: public email + password sign-up / sign-in
-  private static storeSession(session: AuthSession): AuthSession {
-    try {
-      window.localStorage.setItem(SESSION_STORAGE, session.token);
-    } catch (_) {}
+  // Accounts: public email + password sign-up / sign-in (refresh cookie is set by the API)
+  private static async startSession(path: string, email: string, password: string): Promise<AuthSession> {
+    const res = await sendWithRetry(
+      `${API_BASE}${path}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+      false,
+      DEFAULT_TIMEOUT_MS,
+    );
+    const session = (await res.json()) as AuthSession;
+    setAccess(session);
     return session;
   }
 
   static async signUp(email: string, password: string): Promise<AuthSession> {
-    const session = await this.request<AuthSession>("/api/v1/auth/signup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    return this.storeSession(session);
+    return this.startSession("/api/v1/auth/signup", email, password);
   }
 
   static async signIn(email: string, password: string): Promise<AuthSession> {
-    const session = await this.request<AuthSession>("/api/v1/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    return this.storeSession(session);
+    return this.startSession("/api/v1/auth/login", email, password);
   }
 
   static async signOut(): Promise<void> {
     try {
-      if (getSessionToken()) await this.request<void>("/api/v1/auth/logout", { method: "POST" });
+      const headers: Record<string, string> = { "X-CSRF-Token": readCookie(CSRF_COOKIE) || "" };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      if (accessToken || hasSessionCookie()) {
+        await sendWithRetry(`${API_BASE}/api/v1/auth/logout`, { method: "POST", headers }, false, DEFAULT_TIMEOUT_MS);
+      }
     } catch (_) {
       // Signing out locally must work even if the server is asleep or unreachable.
     } finally {
-      try {
-        window.localStorage.removeItem(SESSION_STORAGE);
-      } catch (_) {}
+      clearAccess();
+    }
+  }
+
+  /** Sign out on every device. */
+  static async signOutEverywhere(): Promise<void> {
+    try {
+      await this.request<void>("/api/v1/auth/logout-all", { method: "POST" });
+    } finally {
+      clearAccess();
     }
   }
 
   static isSignedIn(): boolean {
-    return !!getSessionToken();
+    return !!accessToken || hasSessionCookie();
+  }
+
+  static async forgotPassword(email: string): Promise<{ detail: string }> {
+    const res = await sendWithRetry(
+      `${API_BASE}/api/v1/auth/password/forgot`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) },
+      false,
+      DEFAULT_TIMEOUT_MS,
+    );
+    return res.json();
+  }
+
+  static async resetPassword(token: string, password: string): Promise<void> {
+    await sendWithRetry(
+      `${API_BASE}/api/v1/auth/password/reset`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, password }) },
+      false,
+      DEFAULT_TIMEOUT_MS,
+    );
+    clearAccess();
+  }
+
+  static async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await this.request<void>("/api/v1/auth/password/change", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+  }
+
+  // Admin (role "admin" only)
+  static async adminListUsers(): Promise<AdminUser[]> {
+    return this.request<AdminUser[]>("/api/v1/admin/users?limit=200");
+  }
+
+  static async adminSetRole(userId: string, role: "user" | "admin"): Promise<AdminUser> {
+    return this.request<AdminUser>(`/api/v1/admin/users/${userId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    });
+  }
+
+  static async adminSignOutUser(userId: string): Promise<void> {
+    await this.request<void>(`/api/v1/admin/users/${userId}/sign-out`, { method: "POST" });
+  }
+
+  static async adminStats(): Promise<AdminStats> {
+    return this.request<AdminStats>("/api/v1/admin/stats");
   }
 
   static async getMe(): Promise<Me> {
@@ -284,8 +445,7 @@ export class ApiClient {
     // Make sure a sleeping server is awake first; the upload itself is not retried blindly
     // (a retry after a lost response would store the file twice).
     await this.waitForBackend();
-    const res = await sendWithRetry(`${API_BASE}/api/v1/media`, { method: "POST", headers: authHeaders(), body: formData },
-      false, 300000);
+    const res = await sendAuthed(`${DIRECT_API_BASE}/api/v1/media`, { method: "POST", body: formData }, false, 300000);
     return res.json() as Promise<Asset>;
   }
 
@@ -295,7 +455,7 @@ export class ApiClient {
    */
   static getDownloadUrl(asset?: Pick<Asset, "download_url"> | null): string {
     if (!asset || !asset.download_url) return "#";
-    return `${API_BASE}${asset.download_url}`;
+    return `${DIRECT_API_BASE}${asset.download_url}`;
   }
 
   static async deleteAsset(assetId: string): Promise<void> {
