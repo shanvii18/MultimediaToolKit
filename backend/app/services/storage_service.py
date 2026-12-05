@@ -10,6 +10,7 @@ validated against a strict pattern, so user input can never address arbitrary pa
 Processing engines need real files, so ``materialize()`` returns a local path (the file itself
 for local storage, a downloaded copy inside the job's work directory for S3).
 """
+
 import hashlib
 import logging
 import os
@@ -18,7 +19,7 @@ import shutil
 import tempfile
 import uuid
 from abc import ABC, abstractmethod
-from typing import Optional, Tuple
+from typing import Any
 
 from fastapi import UploadFile
 
@@ -53,18 +54,18 @@ class StorageBackend(ABC):
     def materialize(self, key: str, work_dir: str) -> str:
         """Return a local filesystem path with the object's bytes."""
 
-    def local_path(self, key: str) -> Optional[str]:
+    def local_path(self, key: str) -> str | None:
         """Direct path when the object lives on local disk, else None."""
         return None
 
-    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> Optional[str]:
+    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         return None
 
 
 class LocalStorageBackend(StorageBackend):
     name = "local"
 
-    def __init__(self, base_dir: str):
+    def __init__(self, base_dir: str) -> None:
         self.base_dir = os.path.abspath(base_dir)
         os.makedirs(self.base_dir, exist_ok=True)
 
@@ -94,16 +95,23 @@ class LocalStorageBackend(StorageBackend):
             raise FileNotFoundError("The input file is no longer available in storage.")
         return path
 
-    def local_path(self, key: str) -> Optional[str]:
+    def local_path(self, key: str) -> str | None:
         return self._path(key)
 
 
 class S3StorageBackend(StorageBackend):
     name = "s3"
 
-    def __init__(self, bucket: str, endpoint_url: str = "", region: str = "auto",
-                 access_key_id: str = "", secret_access_key: str = "", key_prefix: str = "",
-                 client=None):
+    def __init__(
+        self,
+        bucket: str,
+        endpoint_url: str = "",
+        region: str = "auto",
+        access_key_id: str = "",
+        secret_access_key: str = "",
+        key_prefix: str = "",
+        client: Any = None,  # injected boto3 client (tests use moto)
+    ) -> None:
         import boto3
         from botocore.config import Config
 
@@ -115,8 +123,11 @@ class S3StorageBackend(StorageBackend):
             region_name=region or None,
             aws_access_key_id=access_key_id or None,
             aws_secret_access_key=secret_access_key or None,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
-                          retries={"max_attempts": 3, "mode": "standard"}),
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+                retries={"max_attempts": 3, "mode": "standard"},
+            ),
         )
 
     def _obj(self, key: str) -> str:
@@ -147,7 +158,7 @@ class S3StorageBackend(StorageBackend):
         self.client.download_file(self.bucket, self._obj(key), dest)
         return dest
 
-    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> Optional[str]:
+    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
         return self.client.generate_presigned_url(
             "get_object",
@@ -185,7 +196,7 @@ def _sha256_file(path: str) -> str:
 
 
 class StorageService:
-    def __init__(self, backend: Optional[StorageBackend] = None):
+    def __init__(self, backend: StorageBackend | None = None) -> None:
         self.backend = backend or build_backend()
 
     # Backwards-compatible attribute used by older code/tests
@@ -193,7 +204,7 @@ class StorageService:
     def base_dir(self) -> str:
         return getattr(self.backend, "base_dir", "")
 
-    def save_upload(self, upload_file: UploadFile) -> Tuple[str, int, str]:
+    def save_upload(self, upload_file: UploadFile) -> tuple[str, int, str]:
         """
         Saves an uploaded file safely, enforcing size limits, extension whitelisting,
         non-empty payload check, and calculating SHA-256 checksum.
@@ -207,10 +218,7 @@ class StorageService:
 
         if not file_ext or file_ext not in settings.ALLOWED_EXTENSIONS:
             allowed_list = ", ".join(sorted(settings.ALLOWED_EXTENSIONS))
-            raise ValueError(
-                f"File format '{file_ext}' is not supported. "
-                f"Allowed formats: {allowed_list}"
-            )
+            raise ValueError(f"File format '{file_ext}' is not supported. " f"Allowed formats: {allowed_list}")
 
         storage_key = f"{uuid.uuid4().hex}{file_ext}"
         os.makedirs(settings.WORK_DIR, exist_ok=True)
@@ -239,7 +247,7 @@ class StorageService:
 
         return storage_key, total_size, hasher.hexdigest()
 
-    def store_file(self, local_path: str, extension: str, prefix: str = "out_") -> Tuple[str, int, str]:
+    def store_file(self, local_path: str, extension: str, prefix: str = "out_") -> tuple[str, int, str]:
         """Persist a locally produced file. Returns (storage_key, size, checksum)."""
         from app.core.media_types import mime_type_for
 
@@ -250,7 +258,7 @@ class StorageService:
         self.backend.put_file(local_path, storage_key, mime_type_for(storage_key))
         return storage_key, size, checksum
 
-    def write_output_file(self, content_bytes: bytes, extension: str = ".txt") -> Tuple[str, int, str]:
+    def write_output_file(self, content_bytes: bytes, extension: str = ".txt") -> tuple[str, int, str]:
         os.makedirs(settings.WORK_DIR, exist_ok=True)
         fd, tmp_path = tempfile.mkstemp(prefix="out_", suffix=extension, dir=settings.WORK_DIR)
         try:

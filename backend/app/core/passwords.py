@@ -4,12 +4,13 @@ Password hashing with scrypt (Python standard library, memory-hard, no extra dep
 Stored format: ``scrypt$<n>$<r>$<p>$<salt_b64>$<hash_b64>`` so parameters can be raised later
 without invalidating existing hashes.
 """
+
 import base64
 import hashlib
 import hmac
 import secrets
 
-SCRYPT_N = 2 ** 14   # CPU/memory cost (16 MB per hash)
+SCRYPT_N = 2**14  # CPU/memory cost (16 MB per hash)
 SCRYPT_R = 8
 SCRYPT_P = 1
 DKLEN = 64
@@ -23,8 +24,9 @@ def _b64(data: bytes) -> str:
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=DKLEN,
-                            maxmem=64 * 1024 * 1024)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=DKLEN, maxmem=64 * 1024 * 1024
+    )
     return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
 
 
@@ -38,8 +40,15 @@ def verify_password(password: str, stored: str | None) -> bool:
         if scheme != "scrypt":
             return False
         expected = base64.b64decode(hash_b64)
-        digest = hashlib.scrypt(password.encode("utf-8"), salt=base64.b64decode(salt_b64), n=int(n), r=int(r),
-                                p=int(p), dklen=len(expected), maxmem=64 * 1024 * 1024)
+        digest = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=base64.b64decode(salt_b64),
+            n=int(n),
+            r=int(r),
+            p=int(p),
+            dklen=len(expected),
+            maxmem=64 * 1024 * 1024,
+        )
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(digest, expected)

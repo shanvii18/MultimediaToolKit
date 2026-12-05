@@ -88,10 +88,17 @@ npm run dev                                              # http://localhost:3000
 docker compose up --build     # postgres, redis, backend (API), worker, frontend
 ```
 
-### Tests
-```bash
-cd backend && pytest            # backend + workflow tests (real FFmpeg/Whisper/Kokoro; AI provider mocked)
-cd frontend && npx tsc --noEmit && npm run lint && npm run build
+### Tests and code quality
+```powershell
+cd backend
+pip install -r requirements-dev.txt
+pytest --cov=app                 # backend + workflow tests (real FFmpeg/Whisper/Kokoro; AI provider mocked)
+ruff check app migrations        # lint (config: backend/pyproject.toml)
+black --check app migrations     # formatting
+mypy app                         # types (strict for core/, services/, api/, worker/)
+
+cd ..rontend
+npm run typecheck; npm run lint; npm run build
 ```
 
 ## Configuration

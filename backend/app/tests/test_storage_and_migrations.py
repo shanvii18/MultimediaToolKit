@@ -1,9 +1,11 @@
 """Phase 1 batch 1: S3-compatible storage backend and Alembic migrations."""
+
 import io
 import os
 import sqlite3
 import subprocess
 import sys
+from pathlib import Path
 
 import boto3
 import pytest
@@ -12,7 +14,7 @@ from moto import mock_aws
 
 from app.core.config import Settings, validate_settings
 from app.services import storage_service as storage_module
-from app.services.storage_service import S3StorageBackend, LocalStorageBackend, StorageService, validate_key
+from app.services.storage_service import LocalStorageBackend, S3StorageBackend, StorageService, validate_key
 
 BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -31,7 +33,7 @@ def test_local_backend_round_trip(tmp_path):
     src.write_bytes(b"hello")
     backend.put_file(str(src), "abc.txt", "text/plain")
     assert backend.exists("abc.txt")
-    assert open(backend.materialize("abc.txt", str(tmp_path / "work")), "rb").read() == b"hello"
+    assert Path(backend.materialize("abc.txt", str(tmp_path / "work"))).read_bytes() == b"hello"
     backend.delete("abc.txt")
     assert not backend.exists("abc.txt")
     with pytest.raises(FileNotFoundError):
@@ -44,8 +46,13 @@ def s3_service():
     with mock_aws():
         from botocore.config import Config
 
-        client = boto3.client("s3", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test",
-                              config=Config(signature_version="s3v4", s3={"addressing_style": "path"}))
+        client = boto3.client(
+            "s3",
+            region_name="us-east-1",
+            aws_access_key_id="test",
+            aws_secret_access_key="test",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
         client.create_bucket(Bucket="mtk-test")
         backend = S3StorageBackend(bucket="mtk-test", key_prefix="mtk/", client=client)
         yield StorageService(backend), client
@@ -61,7 +68,7 @@ def test_s3_backend_stores_and_materializes(s3_service, tmp_path):
     assert head["ContentType"].startswith("text/plain")
 
     local = service.materialize(key, str(tmp_path))
-    assert open(local, "rb").read() == b"transcript text"
+    assert Path(local).read_bytes() == b"transcript text"
     assert service.exists(key)
     service.delete(key)
     assert not service.exists(key)
@@ -81,6 +88,7 @@ def test_s3_presigned_url_forces_download_and_type(s3_service):
 
 def test_api_upload_and_download_redirect_with_s3(s3_service, monkeypatch):
     from app.main import app
+
     service, client = s3_service
     monkeypatch.setattr(storage_module.storage_service, "backend", service.backend)
     api = TestClient(app)
@@ -110,15 +118,18 @@ def test_s3_configuration_validated():
 # ---------------- Alembic migrations ----------------
 def _run_python(code: str, db_path: str, tmp_path) -> subprocess.CompletedProcess:
     env = dict(os.environ)
-    env.update({
-        "ENVIRONMENT": "development",
-        "DATABASE_URL": f"sqlite:///{db_path}",
-        "STORAGE_DIR": str(tmp_path / "s"),
-        "WORK_DIR": str(tmp_path / "w"),
-        "EMBEDDED_WORKER": "false",
-    })
-    return subprocess.run([sys.executable, "-c", code], cwd=BACKEND_ROOT, env=env,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+    env.update(
+        {
+            "ENVIRONMENT": "development",
+            "DATABASE_URL": f"sqlite:///{db_path}",
+            "STORAGE_DIR": str(tmp_path / "s"),
+            "WORK_DIR": str(tmp_path / "w"),
+            "EMBEDDED_WORKER": "false",
+        }
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code], cwd=BACKEND_ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
 
 
 def _tables(db_path):

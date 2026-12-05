@@ -1,17 +1,16 @@
 """Request dependencies: current user resolution and ownership scoping."""
-from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, or_
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.core.config import settings, AUTH_MODE_DEV_OPEN
+from app.core.config import AUTH_MODE_DEV_OPEN, settings
 from app.core.database import get_db
 from app.core.security import authenticate_access_key, get_or_create_dev_user, is_dev_user
 from app.models.entities import User
 
 
-def _extract_key(authorization: Optional[str], x_access_key: Optional[str]) -> Optional[str]:
+def _extract_key(authorization: str | None, x_access_key: str | None) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip() or None
     if x_access_key:
@@ -19,7 +18,7 @@ def _extract_key(authorization: Optional[str], x_access_key: Optional[str]) -> O
     return None
 
 
-def resolve_user(db: Session, authorization: Optional[str], x_access_key: Optional[str]) -> Optional[User]:
+def resolve_user(db: Session, authorization: str | None, x_access_key: str | None) -> User | None:
     """
     Returns the authenticated user, the local developer user (dev_open mode, no key sent),
     or None. Raises 401 when a key is sent but invalid/revoked.
@@ -28,7 +27,9 @@ def resolve_user(db: Session, authorization: Optional[str], x_access_key: Option
     if raw_key:
         user = authenticate_access_key(db, raw_key)
         if not user:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session has expired. Please sign in again.")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session has expired. Please sign in again."
+            )
         return user
     if settings.effective_auth_mode == AUTH_MODE_DEV_OPEN:
         return get_or_create_dev_user(db)
@@ -37,8 +38,8 @@ def resolve_user(db: Session, authorization: Optional[str], x_access_key: Option
 
 def get_current_user(
     db: Session = Depends(get_db),
-    authorization: Optional[str] = Header(None),
-    x_access_key: Optional[str] = Header(None),
+    authorization: str | None = Header(None),
+    x_access_key: str | None = Header(None),
 ) -> User:
     user = resolve_user(db, authorization, x_access_key)
     if user is None:
@@ -51,13 +52,13 @@ def get_current_user(
 
 def get_optional_user(
     db: Session = Depends(get_db),
-    authorization: Optional[str] = Header(None),
-    x_access_key: Optional[str] = Header(None),
-) -> Optional[User]:
+    authorization: str | None = Header(None),
+    x_access_key: str | None = Header(None),
+) -> User | None:
     return resolve_user(db, authorization, x_access_key)
 
 
-def owned_by(column, user: User):
+def owned_by(column: InstrumentedAttribute[str | None], user: User) -> ColumnElement[bool]:
     """
     SQL filter restricting rows to the user. The local developer user (development only)
     additionally sees legacy rows created before ownership existed (owner NULL).
@@ -67,7 +68,7 @@ def owned_by(column, user: User):
     return column == user.id
 
 
-def is_owner(owner_id: Optional[str], user: Optional[User]) -> bool:
+def is_owner(owner_id: str | None, user: User | None) -> bool:
     if user is None:
         return False
     if owner_id == user.id:

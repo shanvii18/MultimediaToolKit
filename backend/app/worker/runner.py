@@ -4,7 +4,6 @@ import socket
 import threading
 import time
 import uuid
-from typing import Optional
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -21,10 +20,10 @@ def default_worker_id(prefix: str = "worker") -> str:
 class JobWorker:
     """Polls the jobs table, executes one job at a time, and sends lease heartbeats."""
 
-    def __init__(self, worker_id: Optional[str] = None):
+    def __init__(self, worker_id: str | None = None) -> None:
         self.worker_id = worker_id or default_worker_id()
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self._last_recovery = 0.0
 
     # ---- single iteration (used by tests and the loop) ----
@@ -35,7 +34,7 @@ class JobWorker:
         finally:
             db.close()
 
-    def run_once(self) -> Optional[str]:
+    def run_once(self) -> str | None:
         """Claim and execute at most one job. Returns the job id processed, or None."""
         db = SessionLocal()
         try:
@@ -52,6 +51,7 @@ class JobWorker:
             if settings.JOB_ISOLATION:
                 # Separate process + memory watchdog: a heavy job can never take the API down.
                 from app.worker.isolated import run_job_isolated
+
                 run_job_isolated(job_id)
             else:
                 job_runner_service.process_job(job_id, already_claimed=True)
@@ -86,12 +86,11 @@ class JobWorker:
                 if time.monotonic() - self._last_recovery > max(30, settings.WORKER_HEARTBEAT_SECONDS):
                     self.recover()
                     self._last_recovery = time.monotonic()
-                if self.run_once() is None:
-                    # Wake instantly on a Redis signal if enabled, otherwise poll the database.
-                    if wait_for_job_signal(settings.WORKER_POLL_INTERVAL_SECONDS) is None:
-                        # Wakes at once when this process accepts a job; DB polling still covers others.
-                        LOCAL_WAKE.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
-                        LOCAL_WAKE.clear()
+                # Idle: wake instantly on a Redis signal if enabled, otherwise poll the database.
+                if self.run_once() is None and wait_for_job_signal(settings.WORKER_POLL_INTERVAL_SECONDS) is None:
+                    # Wakes at once when this process accepts a job; DB polling still covers others.
+                    LOCAL_WAKE.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
+                    LOCAL_WAKE.clear()
             except Exception:
                 logger.exception("Worker loop error; retrying shortly.")
                 self._stop.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
@@ -103,6 +102,6 @@ class JobWorker:
 
     def stop(self, timeout: float = 10.0) -> None:
         self._stop.set()
-        LOCAL_WAKE.set()                       # do not sit out the poll interval on shutdown
+        LOCAL_WAKE.set()  # do not sit out the poll interval on shutdown
         if self._thread:
             self._thread.join(timeout=timeout)

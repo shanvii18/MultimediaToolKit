@@ -49,3 +49,27 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** added an MIT `LICENSE`.
 - **Why:** without a licence, public code is "all rights reserved", which is odd for a portfolio project. MIT is compatible with every dependency (docs/LICENSE_AUDIT.md §1).
 - **Trade-off:** anyone may reuse the code with attribution.
+
+---
+
+## Phase 1: code quality
+
+### D9. ruff + black + mypy, strict where it matters most
+- **What:** ruff (lint, import order, security checks), black (formatting) and mypy. mypy is *strict* (every function fully typed) for `core/`, `services/`, `api/` and `worker/`, and checks the typed parts everywhere else.
+- **Why:** the strict folders hold auth, the queue and persistence, where a wrong type is a security or data bug. A single command (`ruff check`, `black --check`, `mypy`) gives CI a clear pass/fail.
+- **Trade-off:** annotations take time to write, and image/numpy objects from lazily imported libraries are typed through `TYPE_CHECKING` imports, which needs `from __future__ import annotations` in those files.
+
+### D10. SQLAlchemy 2.0 typed models (`Mapped[...]`)
+- **What:** models moved from `Column(...)` to `Mapped[str] = mapped_column(...)`. Same tables, columns and indexes, so no migration was needed.
+- **Why:** with the old style, mypy saw every attribute as a `Column` object, so comparing a column with a string type-checked fine even when wrong. Typed columns let mypy catch mixing up `str | None` and `str`. Example: it forced an explicit `None` check when a job row disappears while being marked failed.
+- **Trade-off:** a big but mechanical diff. Nullability now comes from the type (`str | None`), so it must match the migrations. The full test suite, which includes the migration tests, confirms it does.
+
+### D11. Exception chaining (`raise … from err`)
+- **What:** every error translated inside an `except` block now chains the original (24 places).
+- **Why:** logs then show *both* the user-facing error and the real cause (for example the Pillow decode error behind "could not be read as an image"). Without chaining, Python reports it as "another exception happened while handling", which hides the cause.
+- **Trade-off:** none at runtime. API responses still show only the friendly message.
+
+### D12. Dev tools out of the runtime image
+- **What:** `requirements.txt` = runtime only. `requirements-dev.txt` = pytest, moto, ruff, black, mypy.
+- **Why:** smaller, safer production images, with fewer packages that could carry vulnerabilities.
+- **Trade-off:** developers and CI must install `requirements-dev.txt`.

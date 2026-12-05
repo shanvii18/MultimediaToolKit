@@ -1,7 +1,9 @@
 import logging
+
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+
 from app.core import database
 
 logger = logging.getLogger(__name__)
@@ -9,8 +11,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Health"])
 
 
-@router.get("/health")
-def health_check():
+@router.get("/health", response_model=None)
+def health_check() -> dict[str, str] | JSONResponse:
     """
     Health check verifying backend service status and database connectivity.
     Healthy: 200 {"status":"ok"} (PPT Slide 8 contract).

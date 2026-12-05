@@ -1,4 +1,5 @@
 """Text→Audio pipeline (local Kokoro TTS)."""
+
 from app.engines.base import ConversionError, JobContext, stem_of
 from app.engines.pipelines.common import speak_text
 
@@ -12,8 +13,8 @@ def _read_text_input(ctx: JobContext) -> tuple:
             raw = f.read()
         try:
             text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise ConversionError("The text file must be UTF-8 encoded.")
+        except UnicodeDecodeError as exc:
+            raise ConversionError("The text file must be UTF-8 encoded.") from exc
         return text, stem_of(asset.filename, "speech")
     return ctx.params.get("text", ""), "speech"
 

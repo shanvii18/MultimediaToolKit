@@ -2,13 +2,13 @@ import logging
 import os
 import shutil
 import tempfile
-from datetime import datetime
-from typing import Optional
+from typing import Any, cast
 
-from sqlalchemy import update
+from sqlalchemy import CursorResult, update
 from sqlalchemy.orm import Session
 
 from app.adapters.ffmpeg_adapter import FFmpegTimeoutError, UnsupportedAudioFormatError
+from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.engines.base import ConversionError, JobContext
@@ -48,11 +48,13 @@ def release_models() -> None:
 def _trim_heap() -> None:
     """glibc keeps freed memory in its arenas; hand it back so the next step (e.g. FFmpeg) has room."""
     import sys
+
     if sys.platform.startswith("linux"):
         try:
             import ctypes
+
             ctypes.CDLL("libc.so.6").malloc_trim(0)
-        except Exception:  # pragma: no cover - non-glibc libc
+        except Exception:  # noqa: S110  # pragma: no cover - non-glibc libc has no malloc_trim
             pass
 
 
@@ -64,7 +66,7 @@ def free_models_if_configured() -> None:
 
 class JobRunnerService:
     @staticmethod
-    def process_job(job_id: str, db: Optional[Session] = None, already_claimed: bool = False) -> Optional[Job]:
+    def process_job(job_id: str, db: Session | None = None, already_claimed: bool = False) -> Job | None:
         """
         Executes a job through the conversion registry. Opens an independent SessionLocal if
         no session is provided.
@@ -86,16 +88,20 @@ class JobRunnerService:
 
     @staticmethod
     def _claim(db: Session, job_id: str) -> bool:
-        res = db.execute(
-            update(Job)
-            .where(Job.id == job_id, Job.status == "queued")
-            .values(status="running", progress=10, started_at=datetime.utcnow())
+        """Move a queued job to running. Conditional UPDATE: only one caller can win the race."""
+        res = cast(
+            CursorResult[Any],
+            db.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.status == "queued")
+                .values(status="running", progress=10, started_at=utcnow())
+            ),
         )
         db.commit()
         return res.rowcount == 1
 
     @staticmethod
-    def _execute(db: Session, job_id: str, already_claimed: bool = False) -> Optional[Job]:
+    def _execute(db: Session, job_id: str, already_claimed: bool = False) -> Job | None:
         job = db.query(Job).filter(Job.id == job_id).first()
         if not job:
             logger.error(f"Job {job_id} not found.")
@@ -106,11 +112,10 @@ class JobRunnerService:
             logger.info(f"Job {job_id} is already {job.status}; skipping duplicate execution.")
             return job
 
-        if not already_claimed:
-            if not JobRunnerService._claim(db, job_id):
-                logger.info(f"Job {job_id} is not claimable (status={job.status}); skipping.")
-                db.refresh(job)
-                return job
+        if not already_claimed and not JobRunnerService._claim(db, job_id):
+            logger.info(f"Job {job_id} is not claimable (status={job.status}); skipping.")
+            db.refresh(job)
+            return job
         db.refresh(job)
 
         os.makedirs(settings.WORK_DIR, exist_ok=True)
@@ -128,19 +133,22 @@ class JobRunnerService:
             job.status = "succeeded"
             job.progress = 100
             job.progress_message = "Completed"
-            job.completed_at = datetime.utcnow()
+            job.completed_at = utcnow()
             db.commit()
 
         except Exception as e:
             logger.error(f"Execution error for job {job_id}: {str(e)}", exc_info=not isinstance(e, ConversionError))
             db.rollback()
             ctx.cleanup_failed_outputs()
-            job = db.query(Job).filter(Job.id == job_id).first()
+            failed = db.get(Job, job_id)
+            if failed is None:  # deleted while running; nothing left to mark
+                return None
+            job = failed
             job.status = "failed"
             job.error_code = _error_code(e)
             job.error_message = str(e)
             job.progress_message = "Failed"
-            job.completed_at = datetime.utcnow()
+            job.completed_at = utcnow()
             try:
                 db.commit()
             except Exception as commit_err:

@@ -1,13 +1,15 @@
 """Public email + password accounts: sign-up, sign-in, sessions, and per-user isolation."""
+
 import io
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.v1.auth import limiter
 from app.core import config as config_module
+from app.core.clock import utcnow
 from app.core.database import SessionLocal
 from app.core.passwords import hash_password, verify_password
 from app.core.security import create_access_key, hash_access_key
@@ -64,7 +66,7 @@ def test_signup_creates_account_and_session():
         user = db.query(User).filter(User.email == addr.lower()).one()
         assert user.password_hash.startswith("scrypt$") and PASSWORD not in user.password_hash
         key = db.query(AccessKey).filter(AccessKey.user_id == user.id).one()
-        assert key.key_hash == hash_access_key(body["token"]) and key.expires_at > datetime.utcnow()
+        assert key.key_hash == hash_access_key(body["token"]) and key.expires_at > utcnow()
     finally:
         db.close()
 
@@ -83,7 +85,7 @@ def test_existing_invited_account_cannot_be_claimed_by_signup():
     finally:
         db.close()
     assert signup(owner_email).status_code == 409
-    assert login(owner_email, PASSWORD).status_code == 401      # no password yet -> cannot sign in
+    assert login(owner_email, PASSWORD).status_code == 401  # no password yet -> cannot sign in
 
 
 @pytest.mark.parametrize("bad_email", ["", "not-an-email", "a@b", "local-dev@localhost"])
@@ -119,7 +121,7 @@ def test_expired_session_is_rejected():
     db = SessionLocal()
     try:
         key = db.query(AccessKey).filter(AccessKey.key_hash == hash_access_key(token)).one()
-        key.expires_at = datetime.utcnow() - timedelta(seconds=1)
+        key.expires_at = utcnow() - timedelta(seconds=1)
         db.commit()
     finally:
         db.close()
@@ -142,8 +144,11 @@ def test_users_only_see_their_own_data():
     assert asset_id not in [x["id"] for x in client.get("/api/v1/assets", headers=bearer(b)).json()]
     assert client.get(f"/api/v1/assets/{asset_id}", headers=bearer(b)).status_code == 404
     assert client.delete(f"/api/v1/assets/{asset_id}", headers=bearer(b)).status_code == 404
-    job = client.post("/api/v1/jobs", headers=bearer(b),
-                      json={"tool": "image_to_text", "input_asset_ids": [asset_id], "params_json": {}})
+    job = client.post(
+        "/api/v1/jobs",
+        headers=bearer(b),
+        json={"tool": "image_to_text", "input_asset_ids": [asset_id], "params_json": {}},
+    )
     assert job.status_code in (403, 404)
 
 
@@ -152,7 +157,7 @@ def test_login_is_rate_limited_per_email():
     signup(addr)
     codes = [login(addr, "wrong password!").status_code for _ in range(settings.LOGIN_RATE_LIMIT_PER_15_MIN + 1)]
     assert codes[-1] == 429 and set(codes[:-1]) == {401}
-    assert login(addr).status_code == 429          # even the right password waits out the window
+    assert login(addr).status_code == 429  # even the right password waits out the window
 
 
 def test_signup_is_rate_limited_per_ip():
@@ -162,6 +167,7 @@ def test_signup_is_rate_limited_per_ip():
 
 def test_set_password_cli_lets_an_existing_account_sign_in(monkeypatch):
     from app import cli
+
     db = SessionLocal()
     try:
         owner, _ = create_access_key(db, f"owner-{uuid.uuid4().hex[:6]}@example.com")
@@ -181,7 +187,7 @@ def test_job_submission_is_idempotent_per_user():
     first = client.post("/api/v1/jobs", json=body, headers=h)
     second = client.post("/api/v1/jobs", json=body, headers=h)
     assert first.status_code == second.status_code == 200
-    assert first.json()["id"] == second.json()["id"]                     # no duplicate conversion
+    assert first.json()["id"] == second.json()["id"]  # no duplicate conversion
     third = client.post("/api/v1/jobs", json=body, headers={**bearer(token), "Idempotency-Key": "another-key"})
     assert third.json()["id"] != first.json()["id"]
     # Keys are scoped per user: someone else's identical key never returns this user's job.
@@ -192,10 +198,12 @@ def test_job_submission_is_idempotent_per_user():
 def test_unhandled_errors_return_json_500_with_cors(monkeypatch):
     from app.api.v1 import router as router_module
     from app.core.config import settings as s
+
     monkeypatch.setattr(s, "AUTH_MODE", "dev_open")
 
     def boom(*a, **k):
         raise RuntimeError("unexpected")
+
     monkeypatch.setattr(router_module, "list_conversions", boom)
     c = TestClient(app, raise_server_exceptions=False)
     origin = (s.cors_origins or ["http://localhost:3000"])[0]

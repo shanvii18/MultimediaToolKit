@@ -4,15 +4,16 @@ Access keys (invite-only accounts) and signed download URLs.
 Access keys are random 256-bit tokens. Because they carry full entropy, a plain
 SHA-256 digest is sufficient for storage (no password-style slow hashing needed).
 """
+
 import hashlib
 import hmac
 import secrets
 import time
 from datetime import datetime, timedelta
-from typing import Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.config import settings
 from app.models.entities import AccessKey, User
 
@@ -29,7 +30,7 @@ def hash_access_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.strip().encode("utf-8")).hexdigest()
 
 
-def create_access_key(db: Session, email: str, label: Optional[str] = None) -> Tuple[User, str]:
+def create_access_key(db: Session, email: str, label: str | None = None) -> tuple[User, str]:
     """Create (or reuse) the user for ``email`` and issue a new access key. Returns (user, raw_key)."""
     email = email.strip().lower()
     if not email or "@" not in email:
@@ -54,7 +55,7 @@ def revoke_access_keys(db: Session, email: str) -> int:
     user = db.query(User).filter(User.email == email.strip().lower()).first()
     if not user:
         return 0
-    now = datetime.utcnow()
+    now = utcnow()
     keys = db.query(AccessKey).filter(AccessKey.user_id == user.id, AccessKey.revoked_at.is_(None)).all()
     for k in keys:
         k.revoked_at = now
@@ -62,7 +63,7 @@ def revoke_access_keys(db: Session, email: str) -> int:
     return len(keys)
 
 
-def authenticate_access_key(db: Session, raw_key: str) -> Optional[User]:
+def authenticate_access_key(db: Session, raw_key: str) -> User | None:
     if not raw_key:
         return None
     key = (
@@ -72,9 +73,9 @@ def authenticate_access_key(db: Session, raw_key: str) -> Optional[User]:
     )
     if not key:
         return None
-    if key.expires_at is not None and key.expires_at <= datetime.utcnow():
+    if key.expires_at is not None and key.expires_at <= utcnow():
         return None
-    key.last_used_at = datetime.utcnow()
+    key.last_used_at = utcnow()
     db.commit()
     return db.query(User).filter(User.id == key.user_id).first()
 
@@ -83,21 +84,24 @@ SESSION_LABEL = "session"
 SESSION_TTL = timedelta(days=30)
 
 
-def create_session_token(db: Session, user: User) -> Tuple[str, datetime]:
+def create_session_token(db: Session, user: User) -> tuple[str, datetime]:
     """Issue a new expiring sign-in session token for ``user``. Returns (raw_token, expires_at)."""
     raw = generate_access_key()
-    expires = datetime.utcnow() + SESSION_TTL
+    expires = utcnow() + SESSION_TTL
     db.add(AccessKey(user_id=user.id, key_hash=hash_access_key(raw), label=SESSION_LABEL, expires_at=expires))
     db.commit()
     return raw, expires
 
 
 def revoke_token(db: Session, raw_key: str) -> bool:
-    key = db.query(AccessKey).filter(AccessKey.key_hash == hash_access_key(raw_key),
-                                     AccessKey.revoked_at.is_(None)).first()
+    key = (
+        db.query(AccessKey)
+        .filter(AccessKey.key_hash == hash_access_key(raw_key), AccessKey.revoked_at.is_(None))
+        .first()
+    )
     if not key:
         return False
-    key.revoked_at = datetime.utcnow()
+    key.revoked_at = utcnow()
     db.commit()
     return True
 
@@ -118,16 +122,16 @@ def is_dev_user(user: User) -> bool:
 
 # ---------------- Signed download URLs ----------------
 def _signature(asset_id: str, expires: int) -> str:
-    msg = f"{asset_id}:{expires}".encode("utf-8")
+    msg = f"{asset_id}:{expires}".encode()
     return hmac.new(settings.SIGNING_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
 
-def sign_download_path(asset_id: str, ttl_seconds: Optional[int] = None) -> str:
+def sign_download_path(asset_id: str, ttl_seconds: int | None = None) -> str:
     expires = int(time.time()) + (ttl_seconds if ttl_seconds is not None else settings.DOWNLOAD_URL_TTL_SECONDS)
     return f"/api/v1/assets/{asset_id}/download?expires={expires}&signature={_signature(asset_id, expires)}"
 
 
-def verify_download_signature(asset_id: str, expires: Optional[int], signature: Optional[str]) -> bool:
+def verify_download_signature(asset_id: str, expires: int | None, signature: str | None) -> bool:
     if expires is None or not signature:
         return False
     if int(expires) < int(time.time()):

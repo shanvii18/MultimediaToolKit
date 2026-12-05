@@ -5,6 +5,7 @@ The browser-supplied ``Content-Type`` of an upload is attacker-controlled and mu
 never be trusted or echoed back. MIME types are derived from the (already
 allow-listed) file extension instead.
 """
+
 import os
 
 EXTENSION_MIME_TYPES = {

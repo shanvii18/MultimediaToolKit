@@ -1,13 +1,14 @@
-import os
 import io
-import json
+import os
 import subprocess
+
 import pytest
 from fastapi.testclient import TestClient
-from app.main import app
-from app.services.job_runner_service import job_runner_service
+
 from app.adapters.ffmpeg_adapter import ffmpeg_adapter
 from app.adapters.storyboard_adapter import storyboard_adapter
+from app.main import app
+from app.services.job_runner_service import job_runner_service
 
 client = TestClient(app)
 
@@ -28,10 +29,13 @@ def test_root():
 
 def test_project_lifecycle():
     # 1. Create project
-    create_res = client.post("/api/v1/projects", json={
-        "title": "Arctic Expedition Documentary",
-        "description": "High-definition glacial exploration footage catalog"
-    })
+    create_res = client.post(
+        "/api/v1/projects",
+        json={
+            "title": "Arctic Expedition Documentary",
+            "description": "High-definition glacial exploration footage catalog",
+        },
+    )
     assert create_res.status_code == 200
     proj = create_res.json()
     assert proj["title"] == "Arctic Expedition Documentary"
@@ -61,8 +65,7 @@ def test_media_upload_validation_valid():
     # Valid mp4 upload
     fake_video_content = b"\x00\x00\x00\x1cftypisom\x00\x00\x02\x00isomiso2mp41"
     response = client.post(
-        "/api/v1/media",
-        files={"file": ("sample_clip.mp4", io.BytesIO(fake_video_content), "video/mp4")}
+        "/api/v1/media", files={"file": ("sample_clip.mp4", io.BytesIO(fake_video_content), "video/mp4")}
     )
     assert response.status_code == 200
     asset = response.json()
@@ -74,10 +77,7 @@ def test_media_upload_validation_valid():
 
 def test_media_upload_validation_empty_file_rejected():
     # Empty 0-byte file must be rejected with 400
-    response = client.post(
-        "/api/v1/media",
-        files={"file": ("empty_file.mp4", io.BytesIO(b""), "video/mp4")}
-    )
+    response = client.post("/api/v1/media", files={"file": ("empty_file.mp4", io.BytesIO(b""), "video/mp4")})
     assert response.status_code == 400
     assert "empty" in response.json()["detail"].lower()
 
@@ -86,7 +86,7 @@ def test_media_upload_validation_invalid_extension_rejected():
     # Dangerous or unsupported extension rejected with 400
     response = client.post(
         "/api/v1/media",
-        files={"file": ("malicious_payload.exe", io.BytesIO(b"MZ\x90\x00"), "application/x-msdownload")}
+        files={"file": ("malicious_payload.exe", io.BytesIO(b"MZ\x90\x00"), "application/x-msdownload")},
     )
     assert response.status_code == 400
     assert "not supported" in response.json()["detail"].lower()
@@ -100,20 +100,14 @@ def test_download_asset_not_found():
 
 def test_storyboard_validation_empty_concept():
     # Empty concept in job submission rejected with 400
-    job_res = client.post("/api/v1/jobs", json={
-        "tool": "idea_to_storyboard",
-        "params_json": {"concept": "   "}
-    })
+    job_res = client.post("/api/v1/jobs", json={"tool": "idea_to_storyboard", "params_json": {"concept": "   "}})
     assert job_res.status_code == 400
     assert "empty" in job_res.json()["detail"].lower()
 
 
 def test_storyboard_validation_too_brief():
     # Vague or 1-word concept rejected with 400
-    job_res = client.post("/api/v1/jobs", json={
-        "tool": "idea_to_storyboard",
-        "params_json": {"concept": "robot car"}
-    })
+    job_res = client.post("/api/v1/jobs", json={"tool": "idea_to_storyboard", "params_json": {"concept": "robot car"}})
     assert job_res.status_code == 400
     assert "brief" in job_res.json()["detail"].lower()
 
@@ -124,7 +118,7 @@ def test_storyboard_duration_arithmetic_exact():
         res = storyboard_adapter.generate_storyboard(
             concept="Autonomous rover exploring volcanic hydrothermal vents on ocean floor",
             style="Cinematic Sci-Fi",
-            target_duration_sec=target_dur
+            target_duration_sec=target_dur,
         )
         total_sum = sum(scene["duration_seconds"] for scene in res["scenes"])
         assert total_sum == target_dur, f"Sum {total_sum} does not equal target {target_dur}"
@@ -137,19 +131,19 @@ def test_storyboard_different_concepts_distinct_outputs():
     sb1 = storyboard_adapter.generate_storyboard(
         concept="Deep space exploration vessel discovering crystal asteroid rings around Saturn",
         style="Cinematic Sci-Fi",
-        target_duration_sec=60
+        target_duration_sec=60,
     )
     # Concept 2: Nature Documentary
     sb2 = storyboard_adapter.generate_storyboard(
         concept="Peregrine falcon family hunting across alpine crags in high altitude mountains",
         style="Documentary Realism",
-        target_duration_sec=60
+        target_duration_sec=60,
     )
     # Concept 3: Commercial Technology
     sb3 = storyboard_adapter.generate_storyboard(
         concept="Next-generation wearable health biometric sensor tracking cardiovascular performance",
         style="Commercial 3D",
-        target_duration_sec=60
+        target_duration_sec=60,
     )
 
     # Validate distinct themes detected
@@ -175,14 +169,17 @@ def test_storyboard_different_concepts_distinct_outputs():
 
 def test_storyboard_end_to_end_job_and_download():
     # Submit Idea-to-Storyboard job
-    job_res = client.post("/api/v1/jobs", json={
-        "tool": "idea_to_storyboard",
-        "params_json": {
-            "concept": "Submersible research submarine navigating bioluminescent trench abyss",
-            "style": "Cinematic Sci-Fi",
-            "duration": 45
-        }
-    })
+    job_res = client.post(
+        "/api/v1/jobs",
+        json={
+            "tool": "idea_to_storyboard",
+            "params_json": {
+                "concept": "Submersible research submarine navigating bioluminescent trench abyss",
+                "style": "Cinematic Sci-Fi",
+                "duration": 45,
+            },
+        },
+    )
     assert job_res.status_code == 200
     job_id = job_res.json()["id"]
 
@@ -219,33 +216,43 @@ def test_media_extractor_end_to_end():
     gen_cmd = [
         ffmpeg_bin,
         "-y",
-        "-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=10",
-        "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-c:a", "aac",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=1:size=160x120:rate=10",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=1",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
         "-shortest",
-        test_video_path
+        test_video_path,
     ]
-    gen_res = subprocess.run(gen_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    gen_res = subprocess.run(gen_cmd, capture_output=True)
     assert gen_res.returncode == 0, f"FFmpeg failed to generate test video: {gen_res.stderr}"
 
     try:
         # 1. Upload the real test video
         with open(test_video_path, "rb") as f:
-            upload_res = client.post(
-                "/api/v1/media",
-                files={"file": ("test_mini_video.mp4", f, "video/mp4")}
-            )
+            upload_res = client.post("/api/v1/media", files={"file": ("test_mini_video.mp4", f, "video/mp4")})
         assert upload_res.status_code == 200
         video_asset = upload_res.json()
         assert video_asset["id"] is not None
 
         # 2. Submit extraction job
-        job_res = client.post("/api/v1/jobs", json={
-            "tool": "video_to_audio",
-            "input_asset_ids": [video_asset["id"]],
-            "params_json": {"audio_format": "mp3"}
-        })
+        job_res = client.post(
+            "/api/v1/jobs",
+            json={
+                "tool": "video_to_audio",
+                "input_asset_ids": [video_asset["id"]],
+                "params_json": {"audio_format": "mp3"},
+            },
+        )
         assert job_res.status_code == 200
         job_id = job_res.json()["id"]
 
@@ -279,11 +286,14 @@ def test_media_extractor_end_to_end():
 
 def test_media_extractor_missing_asset_fails_honestly():
     # Submitting extraction for a non-existent asset ID must fail with 404
-    job_res = client.post("/api/v1/jobs", json={
-        "tool": "video_to_audio",
-        "input_asset_ids": ["non-existent-asset-uuid"],
-        "params_json": {"audio_format": "mp3"}
-    })
+    job_res = client.post(
+        "/api/v1/jobs",
+        json={
+            "tool": "video_to_audio",
+            "input_asset_ids": ["non-existent-asset-uuid"],
+            "params_json": {"audio_format": "mp3"},
+        },
+    )
     assert job_res.status_code == 404
     assert "not found" in job_res.json()["detail"].lower()
 
@@ -292,18 +302,16 @@ def test_media_extractor_malformed_file_fails_cleanly():
     # Upload an invalid / corrupt video file with .mp4 extension
     fake_corrupted = b"NOT_A_REAL_VIDEO_CORRUPT_BYTES_DATA"
     upload_res = client.post(
-        "/api/v1/media",
-        files={"file": ("corrupt_media.mp4", io.BytesIO(fake_corrupted), "video/mp4")}
+        "/api/v1/media", files={"file": ("corrupt_media.mp4", io.BytesIO(fake_corrupted), "video/mp4")}
     )
     assert upload_res.status_code == 200
     asset_id = upload_res.json()["id"]
 
     # Submit extraction job
-    job_res = client.post("/api/v1/jobs", json={
-        "tool": "video_to_audio",
-        "input_asset_ids": [asset_id],
-        "params_json": {"audio_format": "mp3"}
-    })
+    job_res = client.post(
+        "/api/v1/jobs",
+        json={"tool": "video_to_audio", "input_asset_ids": [asset_id], "params_json": {"audio_format": "mp3"}},
+    )
     assert job_res.status_code == 200
     job_id = job_res.json()["id"]
 

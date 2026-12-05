@@ -2,23 +2,25 @@
 Phase 0 regression tests: security, ownership isolation, durable jobs, database
 safety and FFmpeg format/timeout handling. Each test maps to a docs/archive/PROJECT_AUDIT.md finding.
 """
+
 import io
 import os
 import subprocess
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.adapters.ffmpeg_adapter import FFmpegTimeoutError, ffmpeg_adapter
 from app.core import config as config_module
 from app.core import database as database_module
-from app.core.config import Settings, validate_settings, storage_warnings
-from app.core.database import SessionLocal, resolve_database_url, DatabaseConfigurationError
+from app.core.clock import utcnow
+from app.core.config import Settings, storage_warnings, validate_settings
+from app.core.database import DatabaseConfigurationError, SessionLocal, resolve_database_url
 from app.core.security import create_access_key, revoke_access_keys, sign_download_path
+from app.main import app
 from app.models.entities import Asset, Job, JobLease
-from app.adapters.ffmpeg_adapter import ffmpeg_adapter, FFmpegTimeoutError
 from app.services.job_queue import claim_next_job, recover_stale_jobs
 from app.services.job_runner_service import job_runner_service
 from app.services.storage_service import storage_service
@@ -71,13 +73,26 @@ def mini_video(tmp_path):
     path = tmp_path / "clip.mp4"
     res = subprocess.run(
         [
-            ffmpeg_bin, "-y",
-            "-f", "lavfi", "-i", "testsrc=duration=1:size=160x120:rate=10",
-            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+            ffmpeg_bin,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=1:size=160x120:rate=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
             str(path),
         ],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        capture_output=True,
     )
     assert res.returncode == 0, res.stderr
     return path
@@ -224,6 +239,7 @@ def test_revoked_key_is_rejected(access_key_mode):
     db = SessionLocal()
     try:
         from app.models.entities import User
+
         email = db.query(User).filter(User.id == user_id).first().email
         assert revoke_access_keys(db, email) == 1
     finally:
@@ -236,6 +252,7 @@ def test_raw_access_keys_are_not_stored():
     db = SessionLocal()
     try:
         from app.models.entities import AccessKey
+
         stored = [k.key_hash for k in db.query(AccessKey).all()]
     finally:
         db.close()
@@ -303,6 +320,7 @@ def test_development_falls_back_to_sqlite_only_when_allowed():
 def test_postgres_scheme_normalised():
     assert resolve_database_url("sqlite:///./x.db", is_development=True) == "sqlite:///./x.db"
     from app.core.database import normalize_database_url
+
     assert normalize_database_url("postgres://a:b@h/db").startswith("postgresql+psycopg2://")
 
 
@@ -328,7 +346,10 @@ def test_ephemeral_storage_warning_in_production():
 def _create_storyboard_job(headers=None) -> str:
     res = client.post(
         "/api/v1/jobs",
-        json={"tool": "idea_to_storyboard", "params_json": {"concept": "Glacier research team tracking ancient ice cores"}},
+        json={
+            "tool": "idea_to_storyboard",
+            "params_json": {"concept": "Glacier research team tracking ancient ice cores"},
+        },
         headers=headers or {},
     )
     assert res.status_code == 200
@@ -369,7 +390,7 @@ def _age_lease(job_id: str, seconds: int):
     db = SessionLocal()
     try:
         lease = db.get(JobLease, job_id)
-        lease.heartbeat_at = datetime.utcnow() - timedelta(seconds=seconds)
+        lease.heartbeat_at = utcnow() - timedelta(seconds=seconds)
         db.commit()
     finally:
         db.close()
@@ -418,9 +439,13 @@ def test_recent_heartbeat_is_not_recovered(drained):
 def test_legacy_stuck_running_job_without_lease_is_recovered():
     db = SessionLocal()
     try:
-        job = Job(tool="idea_to_storyboard", status="running", progress=10,
-                  params_json={"concept": "Legacy job left running by old runner"},
-                  started_at=datetime.utcnow() - timedelta(hours=2))
+        job = Job(
+            tool="idea_to_storyboard",
+            status="running",
+            progress=10,
+            params_json={"concept": "Legacy job left running by old runner"},
+            started_at=utcnow() - timedelta(hours=2),
+        )
         db.add(job)
         db.commit()
         recover_stale_jobs(db)

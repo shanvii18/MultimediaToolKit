@@ -4,6 +4,7 @@ Whisper) and the produced files are decoded and checked. AI modes are exercised 
 mocked HTTP provider (httpx.MockTransport) to verify request format, response parsing,
 error handling and pipeline wiring -- no live provider is contacted in tests.
 """
+
 import base64
 import io
 import json
@@ -14,12 +15,12 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.main import app
 from app.adapters.ai_provider import AIProviderError, ai_provider
 from app.adapters.ffmpeg_adapter import ffmpeg_adapter
 from app.adapters.tts_adapter import tts_adapter
 from app.core.config import settings
 from app.engines import availability
+from app.main import app
 
 client = TestClient(app)
 HAS_FFMPEG = ffmpeg_adapter.is_available()
@@ -30,8 +31,11 @@ needs_tts = pytest.mark.skipif(not HAS_TTS, reason="Kokoro TTS model not availab
 
 # ---------------- helpers ----------------
 def ffmpeg(*args):
-    res = subprocess.run([ffmpeg_adapter.get_ffmpeg_cmd(), "-y", "-hide_banner", "-loglevel", "error", *args],
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    res = subprocess.run(
+        [ffmpeg_adapter.get_ffmpeg_cmd(), "-y", "-hide_banner", "-loglevel", "error", *args],
+        capture_output=True,
+        text=True,
+    )
     assert res.returncode == 0, res.stderr
 
 
@@ -70,11 +74,37 @@ def probe_bytes(data: bytes, suffix: str, tmp_path):
 @pytest.fixture(scope="module")
 def media(tmp_path_factory):
     d = tmp_path_factory.mktemp("gen")
-    ffmpeg("-f", "lavfi", "-i", "sine=frequency=330:duration=4", "-f", "lavfi", "-i", "sine=frequency=550:duration=4",
-           "-filter_complex", "[0][1]amix=inputs=2,volume=3,tremolo=f=3:d=0.9", str(d / "music.mp3"))
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=duration=4:size=320x240:rate=15", "-f", "lavfi", "-i",
-           "sine=frequency=440:duration=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
-           str(d / "clip.mp4"))
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=330:duration=4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=550:duration=4",
+        "-filter_complex",
+        "[0][1]amix=inputs=2,volume=3,tremolo=f=3:d=0.9",
+        str(d / "music.mp3"),
+    )
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=duration=4:size=320x240:rate=15",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=4",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        str(d / "clip.mp4"),
+    )
     img = Image.new("RGB", (640, 400))
     for x in range(640):
         for y in range(0, 400, 4):
@@ -105,8 +135,9 @@ def ai_mock(monkeypatch):
             return httpx.Response(200, json={"success": True, "result": {"image": png_b64}})
         if "llava" in request.url.path:
             assert isinstance(body["image"], list) and body["image"][:2] == [0xFF, 0xD8]  # JPEG bytes
-            return httpx.Response(200, json={"success": True,
-                                             "result": {"description": " a colourful scene with bright shapes."}})
+            return httpx.Response(
+                200, json={"success": True, "result": {"description": " a colourful scene with bright shapes."}}
+            )
         return httpx.Response(404)
 
     monkeypatch.setattr(settings, "AI_PROVIDER", "cloudflare")
@@ -141,8 +172,17 @@ def test_ai_modes_report_configuration_needed_without_credentials(monkeypatch):
 # Text -> Image / Animation / Video
 # =====================================================================
 def test_text_to_image_poster(worker):
-    outs = ok(run(worker, "text_to_image", mode="poster", text="Ideas become media", aspect="landscape",
-                  style="ocean", image_format="jpg"))
+    outs = ok(
+        run(
+            worker,
+            "text_to_image",
+            mode="poster",
+            text="Ideas become media",
+            aspect="landscape",
+            style="ocean",
+            image_format="jpg",
+        )
+    )
     img = Image.open(io.BytesIO(fetch(outs["image_jpg"])))
     assert img.size == (1280, 720)
     assert outs["image_jpg"]["metadata_json"]["ai_generated"] is False
@@ -205,16 +245,29 @@ def test_text_to_video_narrated(worker, tmp_path):
 
 
 def test_text_to_video_silent_ai_scenes(worker, ai_mock, tmp_path):
-    outs = ok(run(worker, "text_to_video", mode="ai_scenes", text="A forest wakes up. Birds begin to sing.",
-                  narrate=False, aspect="square"))
+    outs = ok(
+        run(
+            worker,
+            "text_to_video",
+            mode="ai_scenes",
+            text="A forest wakes up. Birds begin to sing.",
+            narrate=False,
+            aspect="square",
+        )
+    )
     info = probe_bytes(fetch(outs["video_mp4"]), ".mp4", tmp_path)
     assert info.width == 1080 and info.height == 1080 and info.duration > 5
     assert len([c for c in ai_mock if "flux" in c.url.path]) == 2
 
 
 def test_text_to_video_rejects_too_many_scenes(worker):
-    job = run(worker, "text_to_video", mode="slides", text=" ".join(f"Scene {i} here." * 12 for i in range(20))[:1800],
-              narrate=False)
+    job = run(
+        worker,
+        "text_to_video",
+        mode="slides",
+        text=" ".join(f"Scene {i} here." * 12 for i in range(20))[:1800],
+        narrate=False,
+    )
     assert job["status"] == "failed" and job["error_code"] == "INPUT_TOO_LONG"
 
 
@@ -236,8 +289,16 @@ def test_audio_to_image_ai_cover(worker, media, ai_mock):
 
 @pytest.mark.parametrize("style", ["waves", "spectrum", "bars"])
 def test_audio_to_video_visualizer(worker, media, style, tmp_path):
-    outs = ok(run(worker, "audio_to_video", [upload(media / "music.mp3")], mode="visualizer", visual_style=style,
-                  aspect="square"))
+    outs = ok(
+        run(
+            worker,
+            "audio_to_video",
+            [upload(media / "music.mp3")],
+            mode="visualizer",
+            visual_style=style,
+            aspect="square",
+        )
+    )
     info = probe_bytes(fetch(outs["video_mp4"]), ".mp4", tmp_path)
     assert info.has_video and info.has_audio and (info.width, info.height) == (1080, 1080)
     assert 3.5 < info.duration < 4.6
@@ -265,8 +326,17 @@ def test_audio_to_animation_start_beyond_end(worker, media):
 # =====================================================================
 @pytest.mark.parametrize("motion_name", ["zoom_in", "pan_left"])
 def test_image_to_video_ken_burns(worker, media, motion_name, tmp_path):
-    outs = ok(run(worker, "image_to_video", [upload(media / "photo.jpg")], mode="ken_burns", motion=motion_name,
-                  seconds=3, aspect="portrait"))
+    outs = ok(
+        run(
+            worker,
+            "image_to_video",
+            [upload(media / "photo.jpg")],
+            mode="ken_burns",
+            motion=motion_name,
+            seconds=3,
+            aspect="portrait",
+        )
+    )
     info = probe_bytes(fetch(outs["video_mp4"]), ".mp4", tmp_path)
     assert (info.width, info.height) == (720, 1280) and 2.8 < info.duration < 3.3 and not info.has_audio
 
@@ -301,15 +371,27 @@ def test_image_to_audio_ai_describe(worker, media, ai_mock):
 # =====================================================================
 @pytest.mark.parametrize("effect,fmt", [("none", "gif"), ("cartoon", "webp"), ("vintage", "gif")])
 def test_video_to_animation(worker, media, effect, fmt):
-    outs = ok(run(worker, "video_to_animation", [upload(media / "clip.mp4")], start=1, duration=2, fps=10, width=240,
-                  effect=effect, animation_format=fmt))
+    outs = ok(
+        run(
+            worker,
+            "video_to_animation",
+            [upload(media / "clip.mp4")],
+            start=1,
+            duration=2,
+            fps=10,
+            width=240,
+            effect=effect,
+            animation_format=fmt,
+        )
+    )
     anim = Image.open(io.BytesIO(fetch(outs[f"animation_{fmt}"])))
     assert anim.is_animated and anim.width == 240 and 15 <= anim.n_frames <= 25
 
 
 def test_video_to_animation_boomerang_doubles_frames(worker, media):
-    outs = ok(run(worker, "video_to_animation", [upload(media / "clip.mp4")], duration=1, fps=10, width=200,
-                  boomerang=True))
+    outs = ok(
+        run(worker, "video_to_animation", [upload(media / "clip.mp4")], duration=1, fps=10, width=200, boomerang=True)
+    )
     assert Image.open(io.BytesIO(fetch(outs["animation_gif"]))).n_frames >= 18
 
 
@@ -340,8 +422,10 @@ def test_animation_to_image_modes(worker, media, source):
     assert "poster" in poster["image_png"]["filename"]
 
 
-@pytest.mark.parametrize("source,fmt,smooth", [("anim.gif", "mp4", False), ("anim.webp", "mp4", True),
-                                               ("anim.gif", "webm", False), ("clip.mp4", "mp4", False)])
+@pytest.mark.parametrize(
+    "source,fmt,smooth",
+    [("anim.gif", "mp4", False), ("anim.webp", "mp4", True), ("anim.gif", "webm", False), ("clip.mp4", "mp4", False)],
+)
 def test_animation_to_video(worker, media, source, fmt, smooth, tmp_path):
     outs = ok(run(worker, "animation_to_video", [upload(media / source)], loops=2, smooth=smooth, video_format=fmt))
     info = probe_bytes(fetch(outs[f"video_{fmt}"]), f".{fmt}", tmp_path)
@@ -363,15 +447,21 @@ def test_animation_to_audio_ai_narrate(worker, media, ai_mock):
 
 def test_ai_provider_rejects_corrupt_image_and_reports_temporary_outage(monkeypatch):
     from app.engines.availability import engine_state
+
     monkeypatch.setattr(settings, "AI_PROVIDER", "cloudflare")
     monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
     monkeypatch.setattr(settings, "CLOUDFLARE_API_TOKEN", "tok")
     ai_provider._record_success()
-    monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(
-        lambda r: httpx.Response(200, json={"result": {"image": base64.b64encode(b"not an image").decode()}})))
+    monkeypatch.setattr(
+        ai_provider,
+        "_transport",
+        httpx.MockTransport(
+            lambda r: httpx.Response(200, json={"result": {"image": base64.b64encode(b"not an image").decode()}})
+        ),
+    )
     with pytest.raises(AIProviderError, match="not a valid image"):
         ai_provider.generate_image("cat")
-    assert engine_state("ai_image") == ("available", None)          # bad payload is not an outage
+    assert engine_state("ai_image") == ("available", None)  # bad payload is not an outage
     monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(lambda r: httpx.Response(503, text="busy")))
     with pytest.raises(AIProviderError):
         ai_provider.generate_image("cat")
@@ -402,7 +492,7 @@ def test_cloudflare_img2img_request_format(monkeypatch):
     assert seen["body"]["prompt"] == "watercolor" and 0.1 <= seen["body"]["strength"] <= 0.5
     assert seen["body"]["width"] % 8 == 0 and seen["body"]["height"] % 8 == 0
     sent = Image.open(io.BytesIO(bytes(seen["body"]["image"])))
-    assert max(sent.size) <= 512                                      # downscaled before upload
+    assert max(sent.size) <= 512  # downscaled before upload
     monkeypatch.setattr(settings, "AI_PROVIDER", "huggingface")
     monkeypatch.setattr(settings, "HF_API_TOKEN", "hf_x")
     with pytest.raises(AIProviderError, match="cloudflare"):
@@ -411,9 +501,12 @@ def test_cloudflare_img2img_request_format(monkeypatch):
 
 def _wav_bytes(seconds=0.5, rate=24000):
     import wave as _w
+
     buf = io.BytesIO()
     with _w.open(buf, "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
         w.writeframes(b"\x00\x10" * int(seconds * rate))
     return buf.getvalue()
 
@@ -431,7 +524,9 @@ def cf_speech(monkeypatch):
         def wrapped(request):
             calls.append((request.url.path, json.loads(request.content or b"{}")))
             return handler(request)
+
         monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(wrapped))
+
     yield install, calls
     ai_provider._record_success()
 
@@ -449,13 +544,19 @@ def test_cloud_tts_uses_aura_and_reports_engine(cf_speech, tmp_path):
 
 def test_cloud_tts_falls_back_to_melotts_without_marking_ai_unavailable(cf_speech, tmp_path):
     from app.engines.availability import engine_state
+
     install, calls = cf_speech
     melo = base64.b64encode(_wav_bytes(rate=44100)).decode()
-    install(lambda r: httpx.Response(429, text="limit") if "aura" in r.url.path
-            else httpx.Response(200, json={"result": {"audio": melo}}))
+    install(
+        lambda r: (
+            httpx.Response(429, text="limit")
+            if "aura" in r.url.path
+            else httpx.Response(200, json={"result": {"audio": melo}})
+        )
+    )
     tts_adapter.synthesize_to_wav("Hello there.", str(tmp_path / "m.wav"))
     assert "MeloTTS" in tts_adapter.last_engine
-    assert engine_state("ai_image") == ("available", None)          # speech failure did not poison AI status
+    assert engine_state("ai_image") == ("available", None)  # speech failure did not poison AI status
 
 
 @needs_tts
@@ -468,15 +569,29 @@ def test_cloud_tts_total_failure_falls_back_to_local_kokoro(cf_speech, tmp_path)
 
 def test_cloud_transcription_maps_segments(cf_speech, tmp_path):
     from app.adapters.whisper_adapter import whisper_adapter
+
     install, calls = cf_speech
-    install(lambda r: httpx.Response(200, json={"result": {
-        "text": "Hello world. Second line.", "transcription_info": {"language": "en", "language_probability": 0.98, "duration": 3.0},
-        "segments": [{"start": 0, "end": 1.4, "text": " Hello world."}, {"start": 1.5, "end": 3.0, "text": " Second line."}]}}))
-    wav = tmp_path / "in.wav"; wav.write_bytes(_wav_bytes(3.0, 16000))
+    install(
+        lambda r: httpx.Response(
+            200,
+            json={
+                "result": {
+                    "text": "Hello world. Second line.",
+                    "transcription_info": {"language": "en", "language_probability": 0.98, "duration": 3.0},
+                    "segments": [
+                        {"start": 0, "end": 1.4, "text": " Hello world."},
+                        {"start": 1.5, "end": 3.0, "text": " Second line."},
+                    ],
+                }
+            },
+        )
+    )
+    wav = tmp_path / "in.wav"
+    wav.write_bytes(_wav_bytes(3.0, 16000))
     t = whisper_adapter.transcribe(str(wav))
     assert [s.text for s in t.segments] == ["Hello world.", "Second line."] and t.language == "en"
     assert "Cloudflare" in t.engine and calls[0][0].endswith("/whisper-large-v3-turbo")
-    assert base64.b64decode(calls[0][1]["audio"])[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")   # sent as MP3
+    assert base64.b64decode(calls[0][1]["audio"])[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")  # sent as MP3
 
 
 def test_gemini_describes_and_speaks_before_cloudflare(cf_speech, monkeypatch, tmp_path):
@@ -486,13 +601,25 @@ def test_gemini_describes_and_speaks_before_cloudflare(cf_speech, monkeypatch, t
 
     def handler(r):
         if "generativelanguage" in r.url.host and "tts" in r.url.path:
-            return httpx.Response(200, json={"candidates": [{"content": {"parts": [
-                {"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm}}]}}]})
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm}}]
+                            }
+                        }
+                    ]
+                },
+            )
         if "generativelanguage" in r.url.host:
             return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "a fox in snow."}]}}]})
         return httpx.Response(500)
+
     install(handler)
-    buf = io.BytesIO(); Image.new("RGB", (8, 8)).save(buf, "PNG")
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, "PNG")
     assert ai_provider.describe_image(buf.getvalue()) == "A fox in snow."
     assert "Gemini" in ai_provider.last_caption_engine
     assert calls[0][1]["contents"][0]["parts"][0]["inline_data"]["mime_type"] == "image/png"
@@ -503,18 +630,25 @@ def test_gemini_describes_and_speaks_before_cloudflare(cf_speech, monkeypatch, t
 def test_gemini_quota_falls_back_to_cloudflare_caption(cf_speech, monkeypatch):
     install, _ = cf_speech
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "gk")
-    install(lambda r: httpx.Response(429, json={"error": {"message": "quota"}}) if "generativelanguage" in r.url.host
-            else httpx.Response(200, json={"result": {"description": "a scene."}}))
-    buf = io.BytesIO(); Image.new("RGB", (8, 8)).save(buf, "JPEG")
+    install(
+        lambda r: (
+            httpx.Response(429, json={"error": {"message": "quota"}})
+            if "generativelanguage" in r.url.host
+            else httpx.Response(200, json={"result": {"description": "a scene."}})
+        )
+    )
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, "JPEG")
     assert ai_provider.describe_image(buf.getvalue()) == "A scene."
     assert "LLaVA" in ai_provider.last_caption_engine
 
 
 def test_caption_available_with_gemini_only(monkeypatch):
     from app.engines.availability import engine_status
+
     monkeypatch.setattr(settings, "AI_PROVIDER", "none")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "gk")
     st = engine_status(refresh=True)
-    assert st["ai_caption"] is None and st["ai_image"] is not None      # describe works, image generation does not
+    assert st["ai_caption"] is None and st["ai_image"] is not None  # describe works, image generation does not
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     engine_status(refresh=True)

@@ -1,0 +1,70 @@
+# Tooling configuration for the backend (the app itself is installed from requirements.txt).
+
+[tool.black]
+line-length = 120
+target-version = ["py311"]
+extend-exclude = "(migrations/versions|\\.venv)"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["migrations/versions", ".venv", "storage", "models", "work"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I import order, B bugbear, UP pyupgrade, SIM simplify,
+# ANN annotations (public functions must declare return types), S bandit-lite security checks.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "ANN", "S"]
+ignore = [
+    "E501",    # line length is black's job
+    "ANN401",  # Any is sometimes the honest type (JSON params)
+    "B008",    # FastAPI's Depends()/File() in argument defaults is the framework's idiom
+    "S101",    # assert is used in tests
+    "S104",    # binding 0.0.0.0 is intended inside containers
+    "S603",    # subprocess without shell=True (FFmpeg/Tesseract argument lists, never a shell string)
+    "S607",    # starting a process by name (ffmpeg, tesseract) found on PATH is intended
+    "SIM105",  # explicit try/except/pass reads clearer than contextlib.suppress in a few places
+]
+
+[tool.ruff.lint.per-file-ignores]
+"app/tests/**" = ["ANN", "S105", "S106", "S108", "S311"]
+"migrations/**" = ["ANN"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+exclude = ["migrations/", "app/tests/"]
+
+# Strict typing for the core of the service: configuration, security, persistence,
+# the job queue, the worker and the HTTP layer. Engines/adapters are typed gradually.
+[[tool.mypy.overrides]]
+module = [
+    "app.core.*",
+    "app.services.*",
+    "app.api.*",
+    "app.worker.*",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["app/tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "postgres: needs a PostgreSQL DATABASE_URL",
+    "localstack: needs LocalStack running (S3/SQS/Lambda emulator)",
+    "redis: needs a real Redis server",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/tests/*"]
+
+[tool.coverage.report]
+skip_empty = true

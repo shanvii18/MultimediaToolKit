@@ -1,6 +1,7 @@
 """Runtime availability of each processing engine on *this* server (cached briefly)."""
+
 import time
-from typing import Dict, Optional, Tuple
+from collections.abc import Iterable
 
 from app.adapters.ai_provider import ai_provider
 from app.adapters.ffmpeg_adapter import ffmpeg_adapter
@@ -23,22 +24,23 @@ AI_ENGINES = ("ai_image", "ai_caption", "ai_img2img")
 LOCAL_AI_ENGINES = ("whisper", "kokoro")
 
 _CACHE_SECONDS = 30.0
-_cache: Dict[str, Optional[str]] = {}
+_cache: dict[str, str | None] = {}
 _cache_time = 0.0
 # Installed programs/models do not disappear while the server runs. Once found, they are never probed
 # again: re-running `ffmpeg -version` on a 0.1-CPU server busy with a job timed out and wrongly reported
 # "FFmpeg is not installed" (and slowed every request). Config-only AI checks are re-evaluated.
 _STICKY = ("ffmpeg", "whisper", "kokoro", "tesseract", "pillow")
-_found: Dict[str, object] = {}          # engine -> the check function that succeeded
+_found: dict[str, object] = {}  # engine -> the check function that succeeded
 
 
-def _check_ffmpeg() -> Optional[str]:
+def _check_ffmpeg() -> str | None:
     return None if ffmpeg_adapter.is_available() else "FFmpeg is not installed on this server."
 
 
-def _check_pillow() -> Optional[str]:
+def _check_pillow() -> str | None:
     try:
         import PIL  # noqa: F401
+
         return None
     except ImportError:
         return "Pillow is not installed on this server."
@@ -56,11 +58,11 @@ _CHECKS = {
 }
 
 
-def engine_status(refresh: bool = False) -> Dict[str, Optional[str]]:
+def engine_status(refresh: bool = False) -> dict[str, str | None]:
     """Map engine -> None (available) or a reason string."""
     global _cache, _cache_time
     if refresh or not _cache or time.monotonic() - _cache_time > _CACHE_SECONDS:
-        fresh = {}
+        fresh: dict[str, str | None] = {}
         for name, check in _CHECKS.items():
             if name in _STICKY and _found.get(name) is check and not refresh:
                 fresh[name] = None
@@ -73,7 +75,7 @@ def engine_status(refresh: bool = False) -> Dict[str, Optional[str]]:
     return dict(_cache)
 
 
-def unavailable_reason(engines) -> Optional[str]:
+def unavailable_reason(engines: Iterable[str]) -> str | None:
     status = engine_status()
     for name in engines:
         reason = status.get(name, f"Unknown engine '{name}'.")
@@ -82,7 +84,7 @@ def unavailable_reason(engines) -> Optional[str]:
     return None
 
 
-def engine_state(name: str) -> Tuple[str, Optional[str]]:
+def engine_state(name: str) -> tuple[str, str | None]:
     """(state, reason): available | needs_config | temporarily_unavailable | unavailable."""
     reason = engine_status().get(name, f"Unknown engine '{name}'.")
     if name in AI_ENGINES:
@@ -98,7 +100,7 @@ def engine_state(name: str) -> Tuple[str, Optional[str]]:
 _SEVERITY = {"available": 0, "temporarily_unavailable": 1, "needs_config": 2, "unavailable": 3}
 
 
-def engines_state(engines) -> Tuple[str, Optional[str]]:
+def engines_state(engines: Iterable[str]) -> tuple[str, str | None]:
     """Worst state across a mode's engines."""
     state, reason = "available", None
     for name in engines:

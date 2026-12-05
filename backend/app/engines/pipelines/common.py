@@ -1,13 +1,13 @@
 """Reusable pipeline steps shared by several conversions."""
+
 import json
 import os
-from typing import Dict, List, Optional
 
-from app.adapters.ffmpeg_adapter import ffmpeg_adapter, AUDIO_FORMATS
-from app.adapters.image_adapter import is_animated_image, sample_animation_frames, open_image
-from app.adapters.ocr_adapter import ocr_adapter
+from app.adapters.ffmpeg_adapter import AUDIO_FORMATS, ffmpeg_adapter
+from app.adapters.image_adapter import is_animated_image, open_image, sample_animation_frames
+from app.adapters.ocr_adapter import OcrResult, ocr_adapter
 from app.adapters.tts_adapter import tts_adapter
-from app.adapters.whisper_adapter import whisper_adapter, Transcript, to_srt, to_vtt, to_json
+from app.adapters.whisper_adapter import Transcript, to_json, to_srt, to_vtt, whisper_adapter
 from app.core.config import settings
 from app.engines.base import ConversionError, JobContext
 
@@ -15,12 +15,18 @@ from app.engines.base import ConversionError, JobContext
 def free_models() -> None:
     """Release Whisper/Kokoro before FFmpeg work when KEEP_MODELS_LOADED=false (512 MB servers)."""
     from app.services.job_runner_service import free_models_if_configured
+
     free_models_if_configured()
 
 
 # ---------------- speech recognition ----------------
-def transcribe_media(ctx: JobContext, media_path: str, start: float, end: float,
-                     require_audio_message: str = "This file has no audio track to transcribe.") -> Transcript:
+def transcribe_media(
+    ctx: JobContext,
+    media_path: str,
+    start: float,
+    end: float,
+    require_audio_message: str = "This file has no audio track to transcribe.",
+) -> Transcript:
     """Decode any audio/video file to 16 kHz WAV and transcribe it with Whisper."""
     info = ffmpeg_adapter.probe(media_path)
     if not info.has_audio:
@@ -28,7 +34,9 @@ def transcribe_media(ctx: JobContext, media_path: str, start: float, end: float,
     if info.duration and info.duration > settings.MAX_TRANSCRIBE_SECONDS:
         raise ConversionError(
             f"The media is {info.duration / 60:.0f} minutes long; the limit is "
-            f"{settings.MAX_TRANSCRIBE_SECONDS // 60} minutes.", code="INPUT_TOO_LONG")
+            f"{settings.MAX_TRANSCRIBE_SECONDS // 60} minutes.",
+            code="INPUT_TOO_LONG",
+        )
 
     ctx.progress(start, "Preparing audio")
     wav = ctx.tmp("speech_16k.wav")
@@ -37,14 +45,16 @@ def transcribe_media(ctx: JobContext, media_path: str, start: float, end: float,
     model = ctx.params.get("model") or settings.WHISPER_DEFAULT_MODEL
     ctx.progress(start + 2, f"Loading speech model ({model})")
     transcript = whisper_adapter.transcribe(
-        wav, model_size=model, language=ctx.params.get("language", "auto"),
+        wav,
+        model_size=model,
+        language=ctx.params.get("language", "auto"),
         progress=ctx.sub_progress(start + 5, end, "Transcribing speech"),
     )
     free_models()
     return transcript
 
 
-def save_transcript_outputs(ctx: JobContext, transcript: Transcript, stem: str, extra: Optional[Dict] = None) -> None:
+def save_transcript_outputs(ctx: JobContext, transcript: Transcript, stem: str, extra: dict | None = None) -> None:
     if not transcript.segments:
         raise ConversionError("No speech was detected in the audio.", code="NO_SPEECH")
     meta = {
@@ -57,20 +67,24 @@ def save_transcript_outputs(ctx: JobContext, transcript: Transcript, stem: str, 
     ctx.add_text_output(transcript.text + "\n", f"{stem}_transcript.txt", "transcript_txt", meta)
     ctx.add_text_output(to_srt(transcript), f"{stem}_subtitles.srt", "subtitles_srt", {"engine": meta["engine"]})
     ctx.add_text_output(to_vtt(transcript), f"{stem}_subtitles.vtt", "subtitles_vtt", {"engine": meta["engine"]})
-    ctx.add_text_output(json.dumps({**to_json(transcript), **(extra or {})}, indent=2, ensure_ascii=False),
-                        f"{stem}_transcript.json", "transcript_json", {"engine": meta["engine"]})
+    ctx.add_text_output(
+        json.dumps({**to_json(transcript), **(extra or {})}, indent=2, ensure_ascii=False),
+        f"{stem}_transcript.json",
+        "transcript_json",
+        {"engine": meta["engine"]},
+    )
 
 
 # ---------------- speech synthesis ----------------
-def speak_text(ctx: JobContext, text: str, stem: str, start: float, end: float,
-               extra_meta: Optional[Dict] = None) -> None:
+def speak_text(ctx: JobContext, text: str, stem: str, start: float, end: float, extra_meta: dict | None = None) -> None:
     """Synthesize ``text`` (Cloudflare speech, or local Kokoro as fallback) in the requested audio format."""
     text = (text or "").strip()
     if not text:
         raise ConversionError("There is no text to speak.", code="NO_TEXT")
     if len(text) > settings.MAX_TEXT_CHARS:
-        raise ConversionError(f"Text is too long ({len(text)} characters; limit {settings.MAX_TEXT_CHARS}).",
-                              code="INPUT_TOO_LONG")
+        raise ConversionError(
+            f"Text is too long ({len(text)} characters; limit {settings.MAX_TEXT_CHARS}).", code="INPUT_TOO_LONG"
+        )
 
     voice = ctx.params.get("voice", "af_heart")
     speed = float(ctx.params.get("speed", 1.0))
@@ -81,7 +95,10 @@ def speak_text(ctx: JobContext, text: str, stem: str, start: float, end: float,
     ctx.progress(start, "Generating speech")
     wav = ctx.tmp("speech.wav")
     duration = tts_adapter.synthesize_to_wav(
-        text, wav, voice=voice, speed=speed,
+        text,
+        wav,
+        voice=voice,
+        speed=speed,
         progress=ctx.sub_progress(start + 3, end - 5, "Synthesizing speech"),
     )
     free_models()
@@ -92,18 +109,23 @@ def speak_text(ctx: JobContext, text: str, stem: str, start: float, end: float,
         ctx.progress(end - 4, f"Encoding {fmt.upper()}")
         final = ctx.tmp(f"speech{spec.extension}")
         ffmpeg_adapter.encode_audio(wav, final, fmt)
-    ctx.add_output(final, f"{stem}{spec.extension}", f"audio_{fmt}", {
-        "engine": tts_adapter.last_engine,
-        "voice": voice,
-        "speed": speed,
-        "duration_seconds": round(duration, 2),
-        "characters": len(text),
-        **(extra_meta or {}),
-    })
+    ctx.add_output(
+        final,
+        f"{stem}{spec.extension}",
+        f"audio_{fmt}",
+        {
+            "engine": tts_adapter.last_engine,
+            "voice": voice,
+            "speed": speed,
+            "duration_seconds": round(duration, 2),
+            "characters": len(text),
+            **(extra_meta or {}),
+        },
+    )
 
 
 # ---------------- OCR ----------------
-def ocr_image_file(ctx: JobContext, path: str):
+def ocr_image_file(ctx: JobContext, path: str) -> OcrResult:
     img = open_image(path)
     if getattr(img, "is_animated", False):
         img.seek(0)
@@ -117,10 +139,11 @@ def _require_ocr_language(language: str) -> None:
     if installed and language not in installed:
         raise ConversionError(
             f"OCR language '{language}' is not installed on this server (installed: {', '.join(installed)}).",
-            code="ENGINE_UNAVAILABLE")
+            code="ENGINE_UNAVAILABLE",
+        )
 
 
-def sample_frames(ctx: JobContext, path: str, count: int) -> List:
+def sample_frames(ctx: JobContext, path: str, count: int) -> list:
     """Return [(timestamp, PIL image)] for GIF/WebP (Pillow) or any video container (FFmpeg)."""
     if is_animated_image(path):
         frames, _, _ = sample_animation_frames(path, count)
@@ -138,7 +161,7 @@ def sample_frames(ctx: JobContext, path: str, count: int) -> List:
     return frames
 
 
-def ocr_frames(ctx: JobContext, frames: List, start: float, end: float) -> List[Dict]:
+def ocr_frames(ctx: JobContext, frames: list, start: float, end: float) -> list[dict]:
     """OCR each sampled frame; return de-duplicated text blocks with their first timestamp."""
     language = ctx.params.get("ocr_language", "eng")
     _require_ocr_language(language)

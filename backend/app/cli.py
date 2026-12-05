@@ -11,14 +11,16 @@ Admin CLI. Everyday accounts are created by users themselves (public sign-up on 
 The raw access key is printed ONCE and never stored (only its SHA-256 hash is kept).
 Share the printed invite link privately; anyone holding it can use that account.
 """
+
 import argparse
 import sys
+from collections.abc import Sequence
 from urllib.parse import quote
 
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.migrations import upgrade_database
-from app.core.security import create_access_key, revoke_access_keys, DEV_USER_EMAIL
+from app.core.security import DEV_USER_EMAIL, create_access_key, revoke_access_keys
 from app.models.entities import AccessKey, User
 
 
@@ -88,7 +90,7 @@ def _list_users() -> int:
     return 0
 
 
-def _download_models(sizes) -> int:
+def _download_models(sizes: Sequence[str]) -> int:
     """Fetch CPU model weights into MODEL_CACHE_DIR (used by Docker builds / first-time setup)."""
     from app.adapters.tts_adapter import tts_adapter
     from app.adapters.whisper_adapter import whisper_adapter
@@ -102,7 +104,8 @@ def _download_models(sizes) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    """Admin CLI entry point: user/key management and model downloads."""
     upgrade_database()
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="MultimediaToolKit invite administration")
     sub = parser.add_subparsers(dest="command", required=True)

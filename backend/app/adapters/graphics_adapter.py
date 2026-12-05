@@ -2,37 +2,50 @@
 CPU graphics engine (Pillow + NumPy): typography cards, kinetic-text animation frames,
 poster titles, contact sheets, and simple audio feature analysis. No AI model required.
 """
+
+from __future__ import annotations
+
 import hashlib
 import math
 import wave
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-PALETTES: List[Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int]]] = [
-    ((15, 23, 42), (234, 88, 12), (255, 247, 237)),     # slate -> orange (brand)
-    ((17, 24, 39), (124, 58, 237), (245, 243, 255)),    # night -> violet
-    ((6, 78, 59), (16, 185, 129), (236, 253, 245)),     # forest -> emerald
-    ((30, 27, 75), (236, 72, 153), (253, 242, 248)),    # indigo -> pink
-    ((12, 74, 110), (56, 189, 248), (240, 249, 255)),   # ocean -> sky
-    ((69, 26, 3), (245, 158, 11), (255, 251, 235)),     # ember -> amber
+if TYPE_CHECKING:
+    from PIL import Image, ImageDraw, ImageFont
+
+RGB = tuple[int, int, int]
+Size = tuple[int, int]
+
+# (background top, background bottom, ink) colour triples.
+PALETTES: list[tuple[RGB, RGB, RGB]] = [
+    ((15, 23, 42), (234, 88, 12), (255, 247, 237)),  # slate -> orange (brand)
+    ((17, 24, 39), (124, 58, 237), (245, 243, 255)),  # night -> violet
+    ((6, 78, 59), (16, 185, 129), (236, 253, 245)),  # forest -> emerald
+    ((30, 27, 75), (236, 72, 153), (253, 242, 248)),  # indigo -> pink
+    ((12, 74, 110), (56, 189, 248), (240, 249, 255)),  # ocean -> sky
+    ((69, 26, 3), (245, 158, 11), (255, 251, 235)),  # ember -> amber
 ]
 
 STYLES = {"brand": 0, "violet": 1, "emerald": 2, "rose": 3, "ocean": 4, "amber": 5}
 
 
-def palette_for(text: str, style: str = "auto"):
+def palette_for(text: str, style: str = "auto") -> tuple[RGB, RGB, RGB]:
+    """Named style, or a stable palette picked from a hash of the text (same text -> same colours)."""
     if style in STYLES:
         return PALETTES[STYLES[style]]
     digest = int(hashlib.sha256((text or "").encode("utf-8")).hexdigest(), 16)
     return PALETTES[digest % len(PALETTES)]
 
 
-def font(size: int):
+def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Pillow's bundled scalable font at ``size`` px (no font files to ship)."""
     from PIL import ImageFont
 
     return ImageFont.load_default(size=size)  # bundled FreeType font (Pillow >= 10.1)
 
 
-def gradient(size: Tuple[int, int], top, bottom, angle_mix: float = 0.35):
+def gradient(size: Size, top: RGB, bottom: RGB, angle_mix: float = 0.35) -> Image.Image:
     """Diagonal two-colour gradient with a soft vignette."""
     import numpy as np
     from PIL import Image
@@ -45,13 +58,16 @@ def gradient(size: Tuple[int, int], top, bottom, angle_mix: float = 0.35):
     bottom_c = np.array(bottom, dtype=np.float32)
     img = top_c * (1 - t) + bottom_c * t
     cx, cy = (x - 0.5), (y - 0.5)
-    vignette = 1 - 0.35 * np.clip((cx ** 2 + cy ** 2) * 2.2, 0, 1)
+    vignette = 1 - 0.35 * np.clip((cx**2 + cy**2) * 2.2, 0, 1)
     img = img * vignette[..., None]
     return Image.fromarray(np.clip(img, 0, 255).astype("uint8"), "RGB")
 
 
-def wrap(draw, text: str, fnt, max_width: int) -> List[str]:
-    lines: List[str] = []
+def wrap(
+    draw: ImageDraw.ImageDraw, text: str, fnt: ImageFont.FreeTypeFont | ImageFont.ImageFont, max_width: int
+) -> list[str]:
+    """Greedy word wrap: put as many words on each line as fit in ``max_width`` pixels."""
+    lines: list[str] = []
     for paragraph in (text or "").split("\n"):
         words = paragraph.split()
         line = ""
@@ -63,10 +79,12 @@ def wrap(draw, text: str, fnt, max_width: int) -> List[str]:
                 lines.append(line)
                 line = word
         lines.append(line)
-    return [l for l in lines if l is not None]
+    return [line for line in lines if line is not None]
 
 
-def fit_text(draw, text: str, box_w: int, box_h: int, max_size: int = 96, min_size: int = 22):
+def fit_text(
+    draw: ImageDraw.ImageDraw, text: str, box_w: int, box_h: int, max_size: int = 96, min_size: int = 22
+) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, list[str], int]:
     """Largest font size whose wrapped text fits in the box."""
     size = max_size
     while size >= min_size:
@@ -85,7 +103,13 @@ def fit_text(draw, text: str, box_w: int, box_h: int, max_size: int = 96, min_si
     return fnt, lines, int(min_size * 1.25)
 
 
-def render_card(text: str, size=(1280, 720), style: str = "auto", subtitle: str = "", background=None):
+def render_card(
+    text: str,
+    size: Size = (1280, 720),
+    style: str = "auto",
+    subtitle: str = "",
+    background: Image.Image | None = None,
+) -> Image.Image:
     """A title/typography card. ``background`` (PIL image) is used instead of a gradient if given."""
     from PIL import Image, ImageDraw, ImageFilter
 
@@ -117,14 +141,14 @@ def render_card(text: str, size=(1280, 720), style: str = "auto", subtitle: str 
     return img
 
 
-def cover(img, size):
+def cover(img: Image.Image, size: Size) -> Image.Image:
     """Resize + centre-crop to exactly ``size`` (like CSS object-fit: cover)."""
-    from PIL import ImageOps
+    from PIL import Image, ImageOps
 
-    return ImageOps.fit(img.convert("RGB"), size, method=3)
+    return ImageOps.fit(img.convert("RGB"), size, method=Image.Resampling.BICUBIC)
 
 
-def add_title(img, title: str, position: str = "bottom"):
+def add_title(img: Image.Image, title: str, position: str = "bottom") -> Image.Image:
     """Poster-style title band over an image."""
     from PIL import Image, ImageDraw
 
@@ -149,10 +173,16 @@ def add_title(img, title: str, position: str = "bottom"):
     return img
 
 
-def kinetic_text_frames(text: str, size=(720, 720), fps: int = 12, style: str = "auto",
-                        seconds_per_word: float = 0.35, hold_seconds: float = 1.2):
+def kinetic_text_frames(
+    text: str,
+    size: Size = (720, 720),
+    fps: int = 12,
+    style: str = "auto",
+    seconds_per_word: float = 0.35,
+    hold_seconds: float = 1.2,
+) -> tuple[list[Image.Image], int]:
     """Words appear one by one with a pop-in scale, then hold. Returns (frames, fps)."""
-    from PIL import Image, ImageDraw
+    from PIL import ImageDraw
 
     words = (text or "").split()[:60]
     if not words:
@@ -188,13 +218,14 @@ def kinetic_text_frames(text: str, size=(720, 720), fps: int = 12, style: str = 
             p = min(1.0, (f - start + 1) / per_word)
             ease = 1 - (1 - p) ** 3
             offset = int((1 - ease) * line_h * 0.35)
-            color = tuple(int(c * ease + bc * (1 - ease)) for c, bc in zip(ink, bg_top))
+            color = tuple(int(c * ease + bc * (1 - ease)) for c, bc in zip(ink, bg_top, strict=False))
             draw.text((x, yy + offset), word, font=fnt, fill=color)
         frames.append(frame)
     return frames, fps
 
 
-def save_animation(frames: Sequence, path: str, fps: int, fmt: str = "gif") -> None:
+def save_animation(frames: Sequence[Image.Image], path: str, fps: int, fmt: str = "gif") -> None:
+    """Write frames as an endlessly looping GIF or animated WebP."""
     duration = int(1000 / max(1, fps))
     first, rest = frames[0], list(frames[1:])
     if fmt == "webp":
@@ -203,7 +234,8 @@ def save_animation(frames: Sequence, path: str, fps: int, fmt: str = "gif") -> N
         first.save(path, "GIF", save_all=True, append_images=rest, duration=duration, loop=0, optimize=True)
 
 
-def contact_sheet(frames: Sequence[Tuple[float, object]], columns: int = 4, thumb_width: int = 320):
+def contact_sheet(frames: Sequence[tuple[float, Image.Image]], columns: int = 4, thumb_width: int = 320) -> Image.Image:
+    """Grid of timestamped thumbnails (animation -> image 'contact sheet' mode)."""
     from PIL import Image, ImageDraw
 
     thumbs = []
@@ -223,7 +255,7 @@ def contact_sheet(frames: Sequence[Tuple[float, object]], columns: int = 4, thum
 
 
 # ---------------- audio features (no ML) ----------------
-def analyze_wav(path: str) -> Dict[str, float]:
+def analyze_wav(path: str) -> dict[str, float]:
     """Loudness / brightness / dynamics of a 16-bit mono WAV, used to steer visuals and prompts."""
     import numpy as np
 
@@ -235,25 +267,27 @@ def analyze_wav(path: str) -> Dict[str, float]:
         return {"duration": 0.0, "rms": 0.0, "brightness": 0.0, "dynamics": 0.0}
     win = max(1, rate // 10)
     usable = samples[: samples.size // win * win].reshape(-1, win) if samples.size >= win else samples[None, :]
-    rms_frames = np.sqrt((usable ** 2).mean(axis=1) + 1e-12)
+    rms_frames = np.sqrt((usable**2).mean(axis=1) + 1e-12)
     zcr = float(np.mean(np.abs(np.diff(np.sign(samples))) > 0))
     return {
         "duration": float(samples.size / rate),
-        "rms": float(np.sqrt((samples ** 2).mean())),
+        "rms": float(np.sqrt((samples**2).mean())),
         "brightness": zcr,
         "dynamics": float(rms_frames.std() / (rms_frames.mean() + 1e-9)),
     }
 
 
-def mood_words(features: Dict[str, float]) -> List[str]:
+def mood_words(features: dict[str, float]) -> list[str]:
     words = []
-    words.append("energetic, vivid" if features["rms"] > 0.12 else "calm, soft" if features["rms"] < 0.04 else "warm, balanced")
+    words.append(
+        "energetic, vivid" if features["rms"] > 0.12 else "calm, soft" if features["rms"] < 0.04 else "warm, balanced"
+    )
     words.append("bright, airy" if features["brightness"] > 0.12 else "deep, moody")
     words.append("dynamic, dramatic" if features["dynamics"] > 0.6 else "steady, flowing")
     return words
 
 
-def style_for_features(features: Dict[str, float]) -> str:
+def style_for_features(features: dict[str, float]) -> str:
     if features["rms"] > 0.12:
         return "brand" if features["brightness"] > 0.12 else "rose"
     if features["brightness"] > 0.12:

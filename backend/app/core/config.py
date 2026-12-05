@@ -1,7 +1,7 @@
-import os
 import logging
+import os
 import secrets
-from typing import List, Optional
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -34,14 +34,16 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # File storage root directory
-    STORAGE_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "storage")
+    STORAGE_DIR: str = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "storage"
+    )
     MAX_UPLOAD_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB default cap
 
     # ---- Access control (invite-only access keys) ----
     # "access_key": every request needs a valid personal access key.
     # "dev_open":   keyless requests act as a single local developer user (development only).
     # Unset -> "dev_open" when ENVIRONMENT=development, otherwise "access_key".
-    AUTH_MODE: Optional[str] = None
+    AUTH_MODE: str | None = None
     # Secret for signing short-lived download URLs. Required outside development.
     SIGNING_SECRET: str = ""
     DOWNLOAD_URL_TTL_SECONDS: int = 3600
@@ -70,8 +72,8 @@ class Settings(BaseSettings):
     JOB_START_METHOD: str = "spawn"
     # Small servers (Render Free = 0.1 CPU, where 1 CPU-second takes ~10 s): x264 ultrafast, videos at 75%
     # size / 20 fps, fast PNG compression. Output stays sharp enough for the web; jobs finish several x faster.
-    FAST_MEDIA: bool = False                # "fork" on Linux shares loaded libraries (saves ~80 MB/job)
-    JOB_CONTAINER_LIMIT_MB: int = 0                 # 0 = read the limit from the cgroup (memory.max)
+    FAST_MEDIA: bool = False  # "fork" on Linux shares loaded libraries (saves ~80 MB/job)
+    JOB_CONTAINER_LIMIT_MB: int = 0  # 0 = read the limit from the cgroup (memory.max)
 
     # ---- FFmpeg ----
     FFMPEG_TIMEOUT_SECONDS: int = 600
@@ -84,7 +86,7 @@ class Settings(BaseSettings):
     # "s3": any S3-compatible bucket (Backblaze B2, Cloudflare R2, MinIO, AWS S3...).
     STORAGE_BACKEND: str = "local"
     S3_BUCKET: str = ""
-    S3_ENDPOINT_URL: str = ""          # e.g. https://s3.us-west-004.backblazeb2.com
+    S3_ENDPOINT_URL: str = ""  # e.g. https://s3.us-west-004.backblazeb2.com
     S3_REGION: str = "auto"
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
@@ -95,17 +97,19 @@ class Settings(BaseSettings):
 
     # ---- CPU AI engines ----
     # Model weights/caches. Point this at a large drive (e.g. D:/MultimediaToolKit/models).
-    MODEL_CACHE_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models")
+    MODEL_CACHE_DIR: str = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models"
+    )
     # Download missing models on first use. Set false on servers that must stay offline.
     AUTO_DOWNLOAD_MODELS: bool = True
-    WHISPER_DEFAULT_MODEL: str = "base"           # tiny | base | small
+    WHISPER_DEFAULT_MODEL: str = "base"  # tiny | base | small
     WHISPER_COMPUTE_TYPE: str = "int8"
-    WHISPER_CPU_THREADS: int = 0                  # 0 = library default
+    WHISPER_CPU_THREADS: int = 0  # 0 = library default
     KOKORO_MODEL_FILE: str = "kokoro-v1.0.int8.onnx"
     KOKORO_VOICES_FILE: str = "voices-v1.0.bin"
     KOKORO_RELEASE_URL: str = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
-    TTS_CPU_THREADS: int = 0                       # 0 = ONNX Runtime default; 1-2 on 512 MB servers
-    TESSERACT_CMD: str = ""                        # auto-detected when empty
+    TTS_CPU_THREADS: int = 0  # 0 = ONNX Runtime default; 1-2 on 512 MB servers
+    TESSERACT_CMD: str = ""  # auto-detected when empty
     # false = release Whisper/Kokoro from RAM after every job (slower next job, lower idle memory)
     KEEP_MODELS_LOADED: bool = True
     OCR_TIMEOUT_SECONDS: int = 120
@@ -133,7 +137,7 @@ class Settings(BaseSettings):
     GEMINI_VISION_MODEL: str = "gemini-flash-lite-latest"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"
     CLOUDFLARE_TTS_MODEL: str = "@cf/deepgram/aura-2-en"
-    CLOUDFLARE_TTS_FALLBACK_MODEL: str = "@cf/myshell-ai/melotts"   # deprecated by Cloudflare on 2026-11-20
+    CLOUDFLARE_TTS_FALLBACK_MODEL: str = "@cf/myshell-ai/melotts"  # deprecated by Cloudflare on 2026-11-20
     CLOUDFLARE_ASR_MODEL: str = "@cf/openai/whisper-large-v3-turbo"
     CLOUD_ASR_MAX_BYTES: int = 20_000_000
     # After a provider failure (5xx / 429 / network) AI modes show "temporarily unavailable" this long.
@@ -148,20 +152,44 @@ class Settings(BaseSettings):
 
     # ---- Input limits (protect a small CPU server) ----
     MAX_TEXT_CHARS: int = 5000
-    MAX_VIDEO_SCENES: int = 10                     # text-to-video scenes (one per sentence); 6 on 512 MB servers
-    MAX_TRANSCRIBE_SECONDS: int = 1800             # 30 minutes of audio/video
+    MAX_VIDEO_SCENES: int = 10  # text-to-video scenes (one per sentence); 6 on 512 MB servers
+    MAX_TRANSCRIBE_SECONDS: int = 1800  # 30 minutes of audio/video
     MAX_IMAGE_PIXELS: int = 40_000_000
 
     # Whitelist of supported media and document extensions
     ALLOWED_EXTENSIONS: set = {
         # Video
-        ".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v",
+        ".mp4",
+        ".mov",
+        ".avi",
+        ".mkv",
+        ".webm",
+        ".flv",
+        ".wmv",
+        ".m4v",
         # Audio
-        ".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a", ".wma",
+        ".mp3",
+        ".wav",
+        ".aac",
+        ".flac",
+        ".ogg",
+        ".m4a",
+        ".wma",
         # Images
-        ".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".svg",
+        ".bmp",
+        ".gif",
         # Documents & Captions
-        ".pdf", ".docx", ".txt", ".json", ".srt", ".vtt"
+        ".pdf",
+        ".docx",
+        ".txt",
+        ".json",
+        ".srt",
+        ".vtt",
     }
 
     @property
@@ -175,7 +203,7 @@ class Settings(BaseSettings):
         return AUTH_MODE_DEV_OPEN if self.is_development else AUTH_MODE_ACCESS_KEY
 
     @property
-    def cors_origins(self) -> List[str]:
+    def cors_origins(self) -> list[str]:
         if self.ALLOWED_ORIGINS.strip() == "*":
             return ["*"]
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
@@ -188,9 +216,9 @@ class Settings(BaseSettings):
     )
 
 
-def validate_settings(s: Settings) -> List[str]:
+def validate_settings(s: Settings) -> list[str]:
     """Return a list of fatal configuration errors (empty list = OK)."""
-    errors: List[str] = []
+    errors: list[str] = []
     mode = s.effective_auth_mode
     if mode not in (AUTH_MODE_ACCESS_KEY, AUTH_MODE_DEV_OPEN):
         errors.append(f"AUTH_MODE must be '{AUTH_MODE_ACCESS_KEY}' or '{AUTH_MODE_DEV_OPEN}', got '{mode}'.")
@@ -209,11 +237,15 @@ def validate_settings(s: Settings) -> List[str]:
     return errors
 
 
-def storage_warnings(s: Settings) -> List[str]:
-    warnings: List[str] = []
+# Directories that are wiped on restart on most hosts (only compared against, never written to).
+EPHEMERAL_DIRS = ("/tmp", "/var/tmp")  # noqa: S108
+
+
+def storage_warnings(s: Settings) -> list[str]:
+    warnings: list[str] = []
     raw = s.STORAGE_DIR.replace("\\", "/")
     is_local = s.STORAGE_BACKEND.strip().lower() == "local"
-    if is_local and not s.is_development and (raw.startswith("/tmp") or raw.startswith("/var/tmp")):
+    if is_local and not s.is_development and raw.startswith(EPHEMERAL_DIRS):
         warnings.append(
             f"STORAGE_DIR={s.STORAGE_DIR} is ephemeral: uploaded and generated files are lost on every "
             "restart/redeploy. Downloads of lost files return 410 Gone. Set STORAGE_BACKEND=s3 for durable files (see README)."
@@ -224,8 +256,15 @@ def storage_warnings(s: Settings) -> List[str]:
 settings = Settings()
 
 # Empty values (e.g. "STORAGE_DIR=" copied from .env.example) mean "use the default".
-for _name in ("STORAGE_DIR", "WORK_DIR", "MODEL_CACHE_DIR", "WHISPER_DEFAULT_MODEL", "AI_PROVIDER",
-              "STORAGE_BACKEND", "ENVIRONMENT"):
+for _name in (
+    "STORAGE_DIR",
+    "WORK_DIR",
+    "MODEL_CACHE_DIR",
+    "WHISPER_DEFAULT_MODEL",
+    "AI_PROVIDER",
+    "STORAGE_BACKEND",
+    "ENVIRONMENT",
+):
     if not str(getattr(settings, _name) or "").strip():
         setattr(settings, _name, Settings.model_fields[_name].default)
 

@@ -1,8 +1,12 @@
+import logging
 import os
 import time
-import logging
+from collections.abc import Iterator
+from typing import Any
+
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -12,7 +16,7 @@ SQLITE_FALLBACK_URL = f"sqlite:///{os.path.join(_BACKEND_ROOT, 'multimediatoolki
 
 
 class DatabaseConfigurationError(RuntimeError):
-    pass
+    """Raised at start-up when the configured database cannot be used safely."""
 
 
 def normalize_database_url(url: str) -> str:
@@ -72,7 +76,8 @@ def resolve_database_url(raw_url: str, is_development: bool, allow_sqlite_fallba
         if is_development and allow_sqlite_fallback:
             logger.warning(
                 "Development mode: PostgreSQL unreachable (%s). Using local SQLite fallback at %s",
-                err, SQLITE_FALLBACK_URL,
+                err,
+                SQLITE_FALLBACK_URL,
             )
             return SQLITE_FALLBACK_URL
         raise DatabaseConfigurationError(
@@ -89,27 +94,33 @@ if db_url.startswith("sqlite"):
     engine = create_engine(db_url, connect_args={"check_same_thread": False, "timeout": 30}, echo=False)
 
     @event.listens_for(engine, "connect")
-    def set_sqlite_pragma(dbapi_connection, connection_record):
+    def set_sqlite_pragma(dbapi_connection: Any, connection_record: Any) -> None:
+        """WAL journal lets the API read while the worker writes (fewer 'database is locked' errors)."""
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.close()
+
 else:
     # pool_pre_ping: serverless Postgres (e.g. Neon free tier) closes idle connections.
     engine = create_engine(
         db_url,
         echo=False,
-        pool_pre_ping=True,   # detect connections closed while Neon compute was suspended
-        pool_recycle=300,     # never reuse a connection older than 5 min (idle timeouts)
+        pool_pre_ping=True,  # detect connections closed while Neon compute was suspended
+        pool_recycle=300,  # never reuse a connection older than 5 min (idle timeouts)
         pool_size=5,
-        max_overflow=5,       # small, fixed footprint on free-tier databases
+        max_overflow=5,  # small, fixed footprint on free-tier databases
     )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
-Base = declarative_base()
 
 
-def get_db():
+class Base(DeclarativeBase):
+    """Declarative base for all ORM models (SQLAlchemy 2.0 typed style)."""
+
+
+def get_db() -> Iterator[Session]:
+    """FastAPI dependency: one session per request, always closed afterwards."""
     db = SessionLocal()
     try:
         yield db
