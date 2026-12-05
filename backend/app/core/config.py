@@ -12,6 +12,8 @@ AUTH_MODE_DEV_OPEN = "dev_open"
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "MultimediaToolKit API"
+    # Shown in /, /health/ready and the OpenAPI docs. CI/CD sets it to the git commit (GIT_SHA build arg).
+    APP_VERSION: str = "1.1.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     PORT: int = 8000
@@ -147,8 +149,20 @@ class Settings(BaseSettings):
     HF_IMAGE_MODEL: str = "black-forest-labs/FLUX.1-schnell"
     HF_CAPTION_MODEL: str = "Salesforce/blip-image-captioning-large"
 
+    # ---- Observability ----
+    LOG_FORMAT: str = ""  # "json" | "text"; empty = json outside development, text in development
+    LOG_LEVEL: str = "INFO"
+    # When set, GET /metrics requires "Authorization: Bearer <METRICS_TOKEN>" (keep metrics private in production).
+    METRICS_TOKEN: str = ""
+    # Standalone worker (python -m app.worker): serve its own Prometheus metrics on this port (0 = off).
+    WORKER_METRICS_PORT: int = 0
+
     # ---- Optional Redis wake-up queue (the database remains the source of truth) ----
     QUEUE_NOTIFY_REDIS: bool = False
+    # Result cache (Redis, REDIS_URL): an identical request (same user, conversion, options and input
+    # file contents) reuses the earlier result instantly. Off unless Redis is deployed.
+    RESULT_CACHE: bool = False
+    RESULT_CACHE_TTL_SECONDS: int = 86400
 
     # ---- Input limits (protect a small CPU server) ----
     MAX_TEXT_CHARS: int = 5000
@@ -197,6 +211,17 @@ class Settings(BaseSettings):
         return self.ENVIRONMENT.strip().lower() == "development"
 
     @property
+    def result_cache_enabled(self) -> bool:
+        return self.RESULT_CACHE and self.RESULT_CACHE_TTL_SECONDS > 0
+
+    @property
+    def effective_log_format(self) -> str:
+        fmt = self.LOG_FORMAT.strip().lower()
+        if fmt in ("json", "text"):
+            return fmt
+        return "text" if self.is_development else "json"
+
+    @property
     def effective_auth_mode(self) -> str:
         if self.AUTH_MODE:
             return self.AUTH_MODE.strip().lower()
@@ -208,12 +233,7 @@ class Settings(BaseSettings):
             return ["*"]
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=True,
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=True, extra="ignore")
 
 
 def validate_settings(s: Settings) -> list[str]:

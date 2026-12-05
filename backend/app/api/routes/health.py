@@ -1,28 +1,84 @@
-import logging
+"""Health and monitoring endpoints.
 
-from fastapi import APIRouter
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
+- ``GET /health``        liveness + database: ``{"status": "ok"}`` (exact contract kept for uptime monitors).
+- ``GET /health/ready``  readiness detail: database, Redis (if used), engines, version.
+- ``GET /metrics``       Prometheus text format (optionally protected by ``METRICS_TOKEN``).
+"""
+
+import hmac
+import logging
+import time
+from typing import Any
+
+from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from sqlalchemy import func, select, text
 
 from app.core import database
+from app.core.config import settings
+from app.core.observability import QUEUE_DEPTH
+from app.models.entities import Job
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Health"])
 
 
-@router.get("/health", response_model=None)
-def health_check() -> dict[str, str] | JSONResponse:
-    """
-    Health check verifying backend service status and database connectivity.
-    Healthy: 200 {"status":"ok"} (PPT Slide 8 contract).
-    Database unreachable: 503 so load balancers / uptime monitors see the real state.
-    """
+def _database_ok() -> bool:
     try:
         with database.engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-    except Exception as e:  # noqa: BLE001
+        return True
+    except Exception as e:  # noqa: BLE001 - any failure means "not reachable"
         logger.error("Health check: database unreachable (%s)", type(e).__name__)
-        return JSONResponse(status_code=503, content={"status": "error", "database": "unreachable"})
+        return False
 
+
+@router.get("/health", response_model=None)
+def health_check() -> dict[str, str] | JSONResponse:
+    """Liveness + database. 200 ``{"status":"ok"}``; 503 when the database is unreachable."""
+    if not _database_ok():
+        return JSONResponse(status_code=503, content={"status": "error", "database": "unreachable"})
     return {"status": "ok"}
+
+
+@router.get("/health/ready", response_model=None)
+def readiness() -> dict[str, Any] | JSONResponse:
+    """Readiness detail for operators: each dependency with its latency, plus engine availability."""
+    from app.engines.availability import engine_status
+    from app.services.job_queue import _redis
+
+    checks: dict[str, Any] = {}
+    t = time.perf_counter()
+    db_ok = _database_ok()
+    checks["database"] = {"ok": db_ok, "ms": round((time.perf_counter() - t) * 1000, 1)}
+    if settings.QUEUE_NOTIFY_REDIS:
+        t = time.perf_counter()
+        client = _redis()
+        checks["redis"] = {"ok": client is not None, "ms": round((time.perf_counter() - t) * 1000, 1)}
+    engines = {name: reason is None for name, reason in engine_status().items()}
+    body = {"status": "ok" if db_ok else "error", "version": settings.APP_VERSION, "checks": checks, "engines": engines}
+    return body if db_ok else JSONResponse(status_code=503, content=body)
+
+
+def _sample_queue_depth() -> None:
+    """Refresh the per-status job gauge from the database (cheap GROUP BY on an indexed column)."""
+    try:
+        with database.SessionLocal() as db:
+            counts = dict(db.execute(select(Job.status, func.count()).group_by(Job.status)).all())
+        for status in ("queued", "running", "succeeded", "failed"):
+            QUEUE_DEPTH.labels(status).set(counts.get(status, 0))
+    except Exception as e:  # noqa: BLE001 - metrics must never break the endpoint
+        logger.warning("Could not sample queue depth (%s)", type(e).__name__)
+
+
+@router.get("/metrics", include_in_schema=False)
+def metrics(authorization: str | None = Header(None)) -> Response:
+    """Prometheus scrape endpoint."""
+    if settings.METRICS_TOKEN:
+        supplied = (authorization or "").removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(supplied, settings.METRICS_TOKEN):
+            raise HTTPException(status_code=401, detail="Metrics token required.")
+    _sample_queue_depth()
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

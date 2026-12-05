@@ -1,0 +1,20 @@
+# Prometheus scrape config for `docker compose --profile monitoring up`.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # FastAPI: HTTP latency/status, queue depth (sampled from the DB on each scrape).
+  - job_name: mtk-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:8000"]
+
+  # Standalone worker: job counts, durations, peak memory (WORKER_METRICS_PORT=9101).
+  - job_name: mtk-worker
+    static_configs:
+      - targets: ["worker:9101"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

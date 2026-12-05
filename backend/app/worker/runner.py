@@ -7,6 +7,8 @@ import uuid
 
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.observability import JOB_DURATION, JOB_PEAK_MEMORY, JOBS_FINISHED
+from app.models.entities import Job
 from app.services.job_queue import LOCAL_WAKE, claim_next_job, heartbeat, recover_stale_jobs, wait_for_job_signal
 from app.services.job_runner_service import job_runner_service
 
@@ -44,6 +46,7 @@ class JobWorker:
         if job_id is None:
             return None
 
+        peak_mb: float | None = None
         beat_stop = threading.Event()
         beat = threading.Thread(target=self._heartbeat_loop, args=(job_id, beat_stop), daemon=True)
         beat.start()
@@ -52,7 +55,7 @@ class JobWorker:
                 # Separate process + memory watchdog: a heavy job can never take the API down.
                 from app.worker.isolated import run_job_isolated
 
-                run_job_isolated(job_id)
+                peak_mb = run_job_isolated(job_id).get("peak_mb")
             else:
                 job_runner_service.process_job(job_id, already_claimed=True)
         except Exception:  # process_job records failures itself; never let the loop die
@@ -60,7 +63,24 @@ class JobWorker:
         finally:
             beat_stop.set()
             beat.join(timeout=5)
+        self._record_metrics(job_id, peak_mb)
         return job_id
+
+    @staticmethod
+    def _record_metrics(job_id: str, peak_mb: float | None) -> None:
+        """Count the finished job and its duration (read back from the DB: works for isolated jobs too)."""
+        try:
+            with SessionLocal() as db:
+                job = db.get(Job, job_id)
+                if job is None:
+                    return
+                JOBS_FINISHED.labels(job.tool, job.status).inc()
+                if job.started_at and job.completed_at:
+                    JOB_DURATION.labels(job.tool).observe((job.completed_at - job.started_at).total_seconds())
+                if peak_mb:
+                    JOB_PEAK_MEMORY.labels(job.tool).observe(peak_mb)
+        except Exception:  # metrics must never stop the worker
+            logger.warning("Could not record metrics for job %s", job_id, exc_info=True)
 
     def drain(self, max_jobs: int = 100) -> int:
         processed = 0

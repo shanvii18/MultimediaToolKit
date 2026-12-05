@@ -43,10 +43,10 @@ def run_suite(db_url: str | None) -> dict[str, Any]:
             check=False,
         )
         seconds = round(time.perf_counter() - started, 1)
-        suite = ET.parse(junit).getroot()
+        suite = ET.parse(junit).getroot()  # noqa: S314 - our own pytest output, not untrusted input
         suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
         assert suite is not None
-        line_rate = float(ET.parse(cov).getroot().get("line-rate", "0"))
+        line_rate = float(ET.parse(cov).getroot().get("line-rate", "0"))  # noqa: S314
     tests, failures, errors, skipped = (int(suite.get(k, "0")) for k in ("tests", "failures", "errors", "skipped"))
     return {
         "database": "postgresql" if db_url else "sqlite",

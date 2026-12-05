@@ -18,6 +18,10 @@ pytesseract>=0.3.13,<0.4        # OCR wrapper (Apache-2.0); needs the tesseract 
 Pillow>=10.4                    # image processing (MIT-CMU)
 numpy>=1.26
 
+# Observability: Prometheus /metrics and structured JSON logs
+prometheus-client>=0.21,<1.0
+python-json-logger>=3.2,<5.0
+
 # Per-job memory watchdog (app/worker/isolated.py)
 psutil>=7.0,<8.0
 

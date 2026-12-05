@@ -38,9 +38,9 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - name: ruff (lint)
-        run: ruff check --config pyproject.toml app migrations ../scripts --output-format github
+        run: ruff check --config pyproject.toml app migrations ../scripts ../monitoring --output-format github
       - name: black (format)
-        run: black --config pyproject.toml --check app migrations ../scripts
+        run: black --config pyproject.toml --check app migrations ../scripts ../monitoring
       - name: mypy (types)
         run: mypy app
 

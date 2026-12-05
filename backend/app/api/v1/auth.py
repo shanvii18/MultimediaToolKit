@@ -72,6 +72,7 @@ def _throttle(key: str, limit: int, window: int) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many attempts. Please wait a few minutes and try again.",
+            headers={"Retry-After": str(window)},  # upper bound: the whole window
         )
 
 

@@ -12,6 +12,8 @@ x-backend-env: &backend-env
   REDIS_URL: redis://redis:6379/0
   # Redis wakes the worker the moment a job is queued; the database stays the source of truth.
   QUEUE_NOTIFY_REDIS: "true"
+  # Identical requests (same user, conversion, options, input bytes) reuse the earlier result for 24 h.
+  RESULT_CACHE: "true"
   STORAGE_DIR: /app/storage
   MODEL_CACHE_DIR: /app/models
   SIGNING_SECRET: ${SIGNING_SECRET:-}
@@ -89,10 +91,11 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       <<: *backend-env
+      WORKER_METRICS_PORT: "9101"   # job metrics for Prometheus (see monitoring/prometheus.yml)
     volumes:
       - media_storage:/app/storage
       - model_cache:/app/models
-    # The worker has no HTTP server, so the image's /health probe does not apply.
+    # The worker has no HTTP API, so the image's /health probe does not apply.
     healthcheck:
       disable: true
     depends_on:
@@ -112,6 +115,35 @@ services:
       - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
       backend: { condition: service_healthy }
+    networks: [mtk-network]
+
+  # ---- Observability (optional): docker compose --profile monitoring up -d
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: mtk-prometheus
+    profiles: [monitoring]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on: [backend]
+    networks: [mtk-network]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: mtk-grafana
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # local only: view dashboards without logging in
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on: [prometheus]
     networks: [mtk-network]
 
 networks:
