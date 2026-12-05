@@ -264,3 +264,24 @@ def test_installed_engines_are_not_reprobed_after_first_success(monkeypatch):
     assert av.engine_status()["ffmpeg"] is None
     monkeypatch.setattr(av, "_cache_time", 0.0)  # cache expired
     assert av.engine_status()["ffmpeg"] is None and calls["n"] == 1  # not probed again
+
+
+def test_kokoro_session_does_not_busy_wait(monkeypatch):
+    """ONNX Runtime spinning threads slowed Whisper ~2x in the same process; the TTS session must disable it."""
+    import kokoro_onnx
+    import onnxruntime as rt
+
+    from app.adapters.tts_adapter import tts_adapter
+
+    captured = {}
+
+    def fake_session(path, sess_options=None, providers=None):
+        captured["opts"] = sess_options
+        return object()
+
+    monkeypatch.setattr(tts_adapter, "_kokoro", None)
+    monkeypatch.setattr(tts_adapter, "ensure_model_files", lambda: None)
+    monkeypatch.setattr(rt, "InferenceSession", fake_session)
+    monkeypatch.setattr(kokoro_onnx.Kokoro, "from_session", classmethod(lambda cls, session, voices: "kokoro"))
+    assert tts_adapter._load() == "kokoro"
+    assert captured["opts"].get_session_config_entry("session.intra_op.allow_spinning") == "0"

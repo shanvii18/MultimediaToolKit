@@ -1,0 +1,82 @@
+{
+  "measured_at": "2026-12-05T14:37:29+00:00",
+  "api": "http://127.0.0.1:8010",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "redis": "fakeredis 2.41 TCP server (scripts/dev_redis.py) on the same laptop; no Docker",
+  "fresh_runs_per_case": 3,
+  "cached_runs_per_case": 5,
+  "rows": [
+    {
+      "conversion": "Video -> Audio (extract)",
+      "fresh_median_s": 0.151,
+      "cached_median_s": 0.028,
+      "speedup_x": 5.4,
+      "fresh_runs": [
+        0.126,
+        0.186,
+        0.151
+      ],
+      "cached_runs": [
+        0.028,
+        0.026,
+        0.048,
+        0.028,
+        0.03
+      ]
+    },
+    {
+      "conversion": "Image -> Text (OCR)",
+      "fresh_median_s": 0.541,
+      "cached_median_s": 0.032,
+      "speedup_x": 17.1,
+      "fresh_runs": [
+        0.563,
+        0.429,
+        0.541
+      ],
+      "cached_runs": [
+        0.053,
+        0.031,
+        0.032,
+        0.015,
+        0.043
+      ]
+    },
+    {
+      "conversion": "Text -> Image (poster)",
+      "fresh_median_s": 0.68,
+      "cached_median_s": 0.012,
+      "speedup_x": 58.0,
+      "fresh_runs": [
+        0.655,
+        1.074,
+        0.68
+      ],
+      "cached_runs": [
+        0.012,
+        0.012,
+        0.01,
+        0.012,
+        0.032
+      ]
+    },
+    {
+      "conversion": "Audio -> Text (Whisper transcribe)",
+      "fresh_median_s": 4.847,
+      "cached_median_s": 0.03,
+      "speedup_x": 159.1,
+      "fresh_runs": [
+        4.847,
+        5.149,
+        4.142
+      ],
+      "cached_runs": [
+        0.041,
+        0.03,
+        0.02,
+        0.027,
+        0.053
+      ]
+    }
+  ]
+}

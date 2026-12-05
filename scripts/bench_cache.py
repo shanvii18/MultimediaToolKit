@@ -33,6 +33,7 @@ CASES: list[tuple[str, str, str, str | None, dict[str, Any]]] = [
     ("Video -> Audio (extract)", "video_to_audio", "extract", "talk.mp4", {}),
     ("Image -> Text (OCR)", "image_to_text", "ocr", "sign.png", {}),
     ("Text -> Image (poster)", "text_to_image", "poster", None, {"text": "Cache benchmark poster"}),
+    ("Audio -> Text (Whisper transcribe)", "audio_to_text", "transcribe", "speech.wav", {}),  # a slow, model-bound mode
 ]
 
 

@@ -106,9 +106,34 @@ ruff check app migrations        # lint (config: backend/pyproject.toml)
 black --check app migrations     # formatting
 mypy app                         # types (strict for core/, services/, api/, worker/)
 
-cd ..rontend
+cd ..\frontend
 npm run typecheck; npm run lint; npm run build
 ```
+
+## Measured results
+Every number below is produced by a script in [`scripts/`](scripts) and saved in [`results/`](results); re-run the
+script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a server is usually faster.
+
+| What | Result | Script |
+|---|---|---|
+| Backend tests | 206/206 pass on SQLite, 206/206 on PostgreSQL 16; 87.4% line coverage | `scripts/test_report.py` |
+| Conversion modes that work | **27/27** runnable local modes succeed end to end through the API | `scripts/bench_conversions.py` |
+| Within 5 s (click → result, warm) | **25/27**; over: `text_to_audio/speak` 5.22 s, `text_to_video/slides` 6.42 s (local Kokoro TTS on CPU) | `scripts/bench_conversions.py` |
+| API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
+| Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
+
+Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
+5 are marked *coming soon* because they need a GPU video model that no free hosted API offers. Full table:
+[`results/conversions.md`](results/conversions.md).
+
+Result cache, fresh vs cached (median, fakeredis 2.41 TCP server (scripts/dev_redis.py) on the same laptop):
+
+| Conversion | Fresh | Cached | Speed-up |
+|---|---|---|---|
+| Video → Audio (extract) | 0.151 s | 0.028 s | 5.4× |
+| Image → Text (OCR) | 0.541 s | 0.032 s | 17.1× |
+| Text → Image (poster) | 0.68 s | 0.012 s | 58.0× |
+| Audio → Text (Whisper transcribe) | 4.847 s | 0.03 s | 159.1× |
 
 ## CI/CD
 GitHub Actions ([`.github/workflows`](.github/workflows)):
@@ -159,6 +184,7 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 | `MODEL_CACHE_DIR` | Where Whisper/Kokoro weights are stored |
 | `AI_PROVIDER` | `none` (default), `cloudflare` or `huggingface` |
 | `QUEUE_NOTIFY_REDIS` | `true` to wake workers instantly through Redis (`REDIS_URL`) |
+| `RESULT_CACHE` | `true` to reuse results of identical requests from Redis for `RESULT_CACHE_TTL_SECONDS` (24 h); `Cache-Control: no-cache` bypasses it |
 
 ### AI provider (optional)
 - **Cloudflare Workers AI** (has a free daily allowance): `AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission). Models: `@cf/black-forest-labs/flux-1-schnell` (images), `@cf/llava-hf/llava-1.5-7b-hf` (description).

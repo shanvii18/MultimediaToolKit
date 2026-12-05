@@ -165,3 +165,17 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `RESULT_CACHE=false` by default (Compose turns it on). Unreachable Redis → normal processing, with a 30 s back-off before reconnecting; `Cache-Control: no-cache` forces a fresh run.
 - **Why:** the free-tier deployment has no Redis, and a cache outage must never stop conversions or add a connection timeout to every request.
 - **Trade-off:** AI modes are cached like the others (saves free-tier quota); the result page says when a result was reused and offers **Run again**, which sends `no-cache` for a new variation.
+
+---
+
+## Performance: every module measured against a 5 s target
+
+### D28. Kokoro's ONNX Runtime threads must not busy-wait
+- **What:** the TTS session sets `session.intra_op.allow_spinning=0`.
+- **Why:** profiling showed Whisper transcriptions ~2x slower once Kokoro had run in the same process (ONNX Runtime threads keep spinning after each run and steal the CPU from CTranslate2). With spinning off, transcription returned to its normal speed, and the slowest benchmark modes dropped (slides 9.2 s → 6.4 s, transcribe 5.2 s → 4.4 s).
+- **Trade-off:** in theory a few ms more latency when TTS calls run back to back; not measurable in the benchmark.
+
+### D29. Benchmarks measure processing, warm, through the real API
+- **What:** `bench_conversions.py` sends `Cache-Control: no-cache` (so the result cache never flatters the numbers), reports run 1 (cold: model load) separately from the median of later runs (warm), and times click → result as the browser sees it.
+- **Why:** an honest number for "how long does a user wait"; cache speed-up is measured separately in `bench_cache.py`.
+- **Trade-off:** results depend on the machine; each results file records it. Tried and rejected: switching Kokoro to fp16/fp32 weights or fixing thread counts; interleaved runs showed no reliable gain on this CPU, so the smaller int8 model (less RAM on 512 MB servers) stays.

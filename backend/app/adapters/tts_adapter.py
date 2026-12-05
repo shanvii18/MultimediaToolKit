@@ -145,22 +145,22 @@ class KokoroTTSAdapter:
     def _load(self) -> Any:  # kokoro_onnx.Kokoro
         if self._kokoro is None:
             self.ensure_model_files()
+            import onnxruntime as rt
             from kokoro_onnx import Kokoro
 
             logger.info("Loading Kokoro TTS model %s", self.model_path)
+            opts = rt.SessionOptions()
+            # ONNX Runtime threads busy-wait after each run by default. Whisper (CTranslate2) runs in the
+            # same process, and the spinning threads made its transcriptions ~2x slower: let them sleep.
+            opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
             threads = settings.TTS_CPU_THREADS
             if threads > 0:
                 # Small servers: cap ONNX Runtime threads and skip its memory arena (lower peak RAM).
-                import onnxruntime as rt
-
-                opts = rt.SessionOptions()
                 opts.intra_op_num_threads = threads
                 opts.inter_op_num_threads = 1
                 opts.enable_cpu_mem_arena = False
-                session = rt.InferenceSession(self.model_path, sess_options=opts, providers=["CPUExecutionProvider"])
-                self._kokoro = Kokoro.from_session(session, self.voices_path)
-            else:
-                self._kokoro = Kokoro(self.model_path, self.voices_path)
+            session = rt.InferenceSession(self.model_path, sess_options=opts, providers=["CPUExecutionProvider"])
+            self._kokoro = Kokoro.from_session(session, self.voices_path)
         return self._kokoro
 
     @staticmethod
