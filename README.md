@@ -1,5 +1,9 @@
 # MultimediaToolKit
 
+[![CI](https://github.com/shanvii18/MultimediaToolKit/actions/workflows/ci.yml/badge.svg)](https://github.com/shanvii18/MultimediaToolKit/actions/workflows/ci.yml)
+[![Deploy (Render)](https://github.com/shanvii18/MultimediaToolKit/actions/workflows/deploy-render.yml/badge.svg)](https://github.com/shanvii18/MultimediaToolKit/actions/workflows/deploy-render.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Convert anything into anything: **5 formats (Text, Image, Audio, Video, Animation) and 20 directed conversions**. Each one does a real operation and produces a real downloadable file.
 
 - **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind, dark and light mode, responsive
@@ -105,6 +109,15 @@ mypy app                         # types (strict for core/, services/, api/, wor
 cd ..rontend
 npm run typecheck; npm run lint; npm run build
 ```
+
+## CI/CD
+GitHub Actions ([`.github/workflows`](.github/workflows)):
+- **CI** (every push and pull request): ruff + black + mypy → the full pytest suite on **SQLite and PostgreSQL 16**
+  with coverage → frontend typecheck, lint (0 warnings) and production build → both Docker images built, and the
+  backend container must start, pass `/health` and run as the non-root user.
+- **Deploy (Render)**: runs only after CI succeeds on a push to `main`. It calls the Render deploy hook
+  (GitHub secret `RENDER_DEPLOY_HOOK_URL`) and waits for `/health`. `render.yaml` turns Render's own auto-deploy off,
+  so an untested commit never reaches production.
 
 ## Configuration
 All settings are environment variables; see [`.env.example`](.env.example). The important ones:

@@ -1,0 +1,168 @@
+# Continuous integration: every push and pull request.
+#   backend-quality  ruff + black + mypy
+#   backend-tests    full pytest suite twice: SQLite and PostgreSQL 16 (service container), with coverage
+#   frontend         typecheck + lint (0 warnings) + production build
+#   docker           build both images (no push here; publishing happens in a later workflow)
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+
+jobs:
+  backend-quality:
+    name: Backend lint and types
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: ruff (lint)
+        run: ruff check --config pyproject.toml app migrations ../scripts --output-format github
+      - name: black (format)
+        run: black --config pyproject.toml --check app migrations ../scripts
+      - name: mypy (types)
+        run: mypy app
+
+  backend-tests:
+    name: Backend tests (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mtk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mtk_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # conftest.py uses TEST_DATABASE_URL when set, otherwise a throw-away SQLite file.
+      TEST_DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgresql://postgres:postgres@localhost:5432/mtk_test' || '' }}
+      MODEL_CACHE_DIR: ${{ github.workspace }}/.models
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: System engines (FFmpeg, Tesseract)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-eng
+      - run: pip install -r requirements-dev.txt
+      # Whisper + Kokoro weights (~330 MB) are downloaded once and reused by later runs.
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.models
+          key: mtk-models-v1-${{ hashFiles('backend/app/core/config.py') }}
+          restore-keys: mtk-models-v1-
+      - name: pytest
+        run: pytest --cov=app --cov-report=xml --cov-report=term --junitxml=junit.xml
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          s = ET.parse("junit.xml").getroot()
+          s = s if s.tag == "testsuite" else s.find("testsuite")
+          cov = ET.parse("coverage.xml").getroot().get("line-rate")
+          print(f"### Backend tests (${{ matrix.db }})")
+          print(f"- tests: {s.get('tests')}, failures: {s.get('failures')}, errors: {s.get('errors')}, skipped: {s.get('skipped')}")
+          print(f"- line coverage: {float(cov) * 100:.1f}%")
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-report-${{ matrix.db }}
+          path: |
+            backend/junit.xml
+            backend/coverage.xml
+
+  frontend:
+    name: Frontend typecheck, lint, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    needs: [backend-quality, backend-tests, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: false
+          load: true
+          tags: mtk-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: false
+          tags: mtk-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+      - name: Backend container starts and is healthy
+        run: |
+          docker run -d --name api -p 8000:8000 mtk-backend:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then echo; break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/health
+          echo "user: $(docker exec api id -u)"
+          test "$(docker exec api id -u)" = "10001"
+          docker images mtk-backend:ci --format '{{.Repository}}:{{.Tag}} {{.Size}}' >> "$GITHUB_STEP_SUMMARY"
+      - name: Show logs on failure
+        if: failure()
+        run: docker logs api || true

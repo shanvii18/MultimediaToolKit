@@ -92,3 +92,22 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `docker compose up --build` starts postgres → redis → backend (which runs migrations) → worker + frontend, each waiting for the previous one's healthcheck. Redis wake-ups are on (`QUEUE_NOTIFY_REDIS=true`), and model weights live in a named volume shared by API and worker.
 - **Why:** previously Redis ran but was never used, and the worker could start before migrations finished.
 - **Trade-off:** first start downloads models (~330 MB) into the volume; later starts reuse it.
+
+---
+
+## Phase 3: CI/CD
+
+### D16. Test on SQLite *and* PostgreSQL
+- **What:** the CI test job is a matrix: the same 188 tests run against a throw-away SQLite file and against a PostgreSQL 16 service container (`TEST_DATABASE_URL`).
+- **Why:** production runs PostgreSQL (Neon) and developers run SQLite. The job queue uses `FOR UPDATE SKIP LOCKED`, which only PostgreSQL really executes, so testing only SQLite would leave the production path untested.
+- **Trade-off:** two test jobs per push (they run in parallel). Model weights are cached between runs so each job does not download ~330 MB.
+
+### D17. Deploy only after green CI, through a deploy hook
+- **What:** Render's auto-deploy is off. A `workflow_run` workflow fires only when CI concluded `success` for a *push* to `main`, then calls Render's deploy hook (stored as a GitHub secret) and waits for `/health`.
+- **Why:** before, every push to `main` deployed even if it broke tests. Now the pipeline is test → build → deploy.
+- **Trade-off:** deploys start a few minutes later (after CI). Without the secret, the workflow skips with a warning instead of failing, so forks stay green.
+
+### D18. LF line endings enforced by `.gitattributes`
+- **What:** `* text=auto eol=lf`, CRLF only for `.ps1`.
+- **Why:** this repo is edited on Windows (git turns LF into CRLF on checkout). A CRLF Dockerfile or shell script can break Linux builds and containers.
+- **Trade-off:** none for developers. Editors handle LF fine.

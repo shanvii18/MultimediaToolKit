@@ -49,7 +49,9 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
 
+# /app itself must be writable too: the development default database is SQLite at /app/multimediatoolkit.db.
 RUN mkdir -p /app/models /app/storage /tmp/mtk-work \
+    && chown app:app /app \
     && chown -R app:app /app/models /app/storage /tmp/mtk-work
 
 # Optionally bake the CPU models (~330 MB) into the image so cold starts never download them:

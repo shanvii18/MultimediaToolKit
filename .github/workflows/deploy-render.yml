@@ -1,0 +1,59 @@
+# Continuous deployment to Render, only after CI passed on a push to main.
+#
+# Setup (once):
+#   1. Render dashboard -> mtk-backend -> Settings -> Deploy Hook -> copy the URL.
+#   2. GitHub repo -> Settings -> Secrets and variables -> Actions -> New secret
+#      RENDER_DEPLOY_HOOK_URL = <that URL>.   (Never commit it: anyone with it can trigger deploys.)
+#   3. render.yaml sets autoDeploy: false, so Render no longer deploys untested commits by itself.
+# Without the secret this workflow skips the deploy and says so (forks, first-time setup).
+name: Deploy (Render)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger Render deploy
+    runs-on: ubuntu-latest
+    # Only a green CI run on a push (not on a pull request) may deploy.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    environment:
+      name: production
+      url: https://mtk-backend.onrender.com/health
+    env:
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      API: https://mtk-backend.onrender.com
+    steps:
+      - name: Trigger deploy hook
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL is not set; skipping deploy."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "Deploy triggered for commit ${{ github.event.workflow_run.head_sha || github.sha }}"
+      - name: Wait for the new version to be healthy
+        if: env.HOOK != ''
+        run: |
+          # Render Free builds take a few minutes; give it up to 15 minutes.
+          sleep 60
+          for i in $(seq 1 84); do
+            if curl -fsS --max-time 30 "$API/health" | grep -q '"ok"'; then
+              echo "healthy after ~$((60 + i * 10)) s"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$API/health did not report ok within 15 minutes"; exit 1

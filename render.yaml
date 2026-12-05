@@ -15,6 +15,9 @@ services:
     plan: free
     region: oregon
     healthCheckPath: /health
+    # Deploys are triggered by GitHub Actions (.github/workflows/deploy-render.yml) only after CI passes,
+    # through the service's deploy hook. "off" stops Render from deploying every pushed commit by itself.
+    autoDeployTrigger: "off"
     envVars:
       - key: ENVIRONMENT
         value: production
