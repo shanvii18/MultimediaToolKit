@@ -1,3 +1,26 @@
+# MultimediaToolKit: the whole stack with one command.
+#
+#   docker compose up --build            # postgres, redis, backend (API), worker, frontend
+#   open http://localhost:3000           # app      (API docs: http://localhost:8000/docs)
+#
+# Optional profiles (added in later phases) start extra services, e.g. `--profile monitoring`.
+# Values come from .env (copy .env.example). Defaults are for local development only.
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
+  REDIS_URL: redis://redis:6379/0
+  # Redis wakes the worker the moment a job is queued; the database stays the source of truth.
+  QUEUE_NOTIFY_REDIS: "true"
+  STORAGE_DIR: /app/storage
+  MODEL_CACHE_DIR: /app/models
+  SIGNING_SECRET: ${SIGNING_SECRET:-}
+  AUTH_MODE: ${AUTH_MODE:-}
+  AI_PROVIDER: ${AI_PROVIDER:-none}
+  CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -16,8 +39,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - mtk-network
+    networks: [mtk-network]
 
   redis:
     image: redis:7-alpine
@@ -32,80 +54,65 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - mtk-network
+    networks: [mtk-network]
 
   backend:
     build:
       context: ./backend
-      dockerfile: Dockerfile
+    image: mtk-backend:local
     container_name: mtk-backend
     restart: unless-stopped
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
-      REDIS_URL: redis://redis:6379/0
+      <<: *backend-env
       PORT: 8000
-      HOST: 0.0.0.0
-      STORAGE_DIR: /app/storage
       # Jobs are executed by the dedicated `worker` service below.
       EMBEDDED_WORKER: "false"
-      SIGNING_SECRET: ${SIGNING_SECRET:-}
-      AUTH_MODE: ${AUTH_MODE:-}
       FRONTEND_URL: http://localhost:${FRONTEND_PORT:-3000}
     volumes:
       - media_storage:/app/storage
+      - model_cache:/app/models
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - mtk-network
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [mtk-network]
 
-  # Durable job worker: runs the backend's job queue (`python -m app.worker`).
-  # It shares the backend image and the media volume.
+  # Durable job worker (`python -m app.worker`): same image, same media volume and model cache.
   worker:
+    # Same build as `backend` (fully cached), so Compose never tries to pull the local tag from a registry.
     build:
       context: ./backend
-      dockerfile: Dockerfile
+    image: mtk-backend:local
     container_name: mtk-worker
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
-      REDIS_URL: redis://redis:6379/0
-      STORAGE_DIR: /app/storage
-      SIGNING_SECRET: ${SIGNING_SECRET:-}
-      AUTH_MODE: ${AUTH_MODE:-}
+      <<: *backend-env
     volumes:
       - media_storage:/app/storage
+      - model_cache:/app/models
+    # The worker has no HTTP server, so the image's /health probe does not apply.
+    healthcheck:
+      disable: true
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - mtk-network
+      backend: { condition: service_healthy }   # backend applies the migrations first
+    networks: [mtk-network]
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
+      args:
+        # Inlined into the browser bundle at build time: the URL the *browser* uses to reach the API.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    image: mtk-frontend:local
     container_name: mtk-frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_API_URL: http://localhost:8000
     depends_on:
-      - backend
-    networks:
-      - mtk-network
+      backend: { condition: service_healthy }
+    networks: [mtk-network]
 
 networks:
   mtk-network:
@@ -119,3 +126,5 @@ volumes:
     name: mtk-redis-data
   media_storage:
     name: mtk-media-storage
+  model_cache:
+    name: mtk-model-cache

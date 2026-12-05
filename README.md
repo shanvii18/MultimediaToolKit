@@ -83,10 +83,15 @@ $env:NEXT_PUBLIC_API_URL = "http://localhost:8000"     # macOS/Linux: export NEX
 npm run dev                                              # http://localhost:3000
 ```
 
-### Docker (full stack)
-```bash
-docker compose up --build     # postgres, redis, backend (API), worker, frontend
+### Docker (full stack, one command)
+```powershell
+docker compose up --build      # postgres, redis, backend (API), worker, frontend
+# or build + start + wait + end-to-end check in one go:
+.\scripts\docker_up.ps1
 ```
+App: http://localhost:3000 · API docs: http://localhost:8000/docs. The backend image is multi-stage and runs as a
+non-root user; the worker shares it. `python scripts/smoke_test.py --api <url>` checks any running deployment
+(sign-up → upload → convert → download).
 
 ### Tests and code quality
 ```powershell

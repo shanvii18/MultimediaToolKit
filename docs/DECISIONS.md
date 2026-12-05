@@ -73,3 +73,22 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `requirements.txt` = runtime only. `requirements-dev.txt` = pytest, moto, ruff, black, mypy.
 - **Why:** smaller, safer production images, with fewer packages that could carry vulnerabilities.
 - **Trade-off:** developers and CI must install `requirements-dev.txt`.
+
+---
+
+## Phase 2: Docker
+
+### D13. Multi-stage backend image, non-root, no compilers
+- **What:** stage 1 installs Python packages into `/opt/venv`; stage 2 copies only that venv plus FFmpeg and Tesseract onto `python:3.11-slim` and runs as user `app` (uid 10001), with a `HEALTHCHECK`.
+- **Why:** smaller image and smaller attack surface. Nothing in the final image can compile code, and a container break-out does not start as root. `psycopg2-binary` ships wheels, so `gcc` was never needed.
+- **Trade-off:** dependency changes rebuild the venv stage. The requirements-only layer keeps that cache hit rate high.
+
+### D14. `NEXT_PUBLIC_API_URL` is a build argument
+- **What:** the frontend Dockerfile takes the API URL as `ARG`, and compose passes it under `build.args`.
+- **Why:** Next.js inlines `NEXT_PUBLIC_*` into the browser bundle at build time. The old compose file set it as a runtime env var, which Next.js ignores. It only worked because the code's fallback happened to be `http://localhost:8000`.
+- **Trade-off:** a different API URL needs a rebuild of the frontend image (normal for static bundles).
+
+### D15. One command, ordered start-up
+- **What:** `docker compose up --build` starts postgres → redis → backend (which runs migrations) → worker + frontend, each waiting for the previous one's healthcheck. Redis wake-ups are on (`QUEUE_NOTIFY_REDIS=true`), and model weights live in a named volume shared by API and worker.
+- **Why:** previously Redis ran but was never used, and the worker could start before migrations finished.
+- **Trade-off:** first start downloads models (~330 MB) into the volume; later starts reuse it.
