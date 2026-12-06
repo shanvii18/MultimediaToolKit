@@ -30,10 +30,19 @@ class ConverterUser(HttpUser):
 
     def on_start(self) -> None:
         email = f"load-{uuid.uuid4().hex[:12]}@example.com"
-        res = self.client.post(
-            "/api/v1/auth/signup", json={"email": email, "password": "load-test-pass-55"}, name="auth: signup"
-        )
-        res.raise_for_status()
+        # Retry: a burst of sign-ups can see a reset connection, and a user that never signs up would silently
+        # lower the load for the whole run. Every attempt is still reported (a failure stays in the stats).
+        for attempt in range(5):
+            try:
+                res = self.client.post(
+                    "/api/v1/auth/signup", json={"email": email, "password": "load-test-pass-55"}, name="auth: signup"
+                )
+                res.raise_for_status()
+                break
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(1 + attempt)
         self.client.headers["Authorization"] = f"Bearer {res.json()['access_token']}"
         self.inputs = {}
         for key, filename, ctype in (("video", "talk.mp4", "video/mp4"), ("image", "sign.png", "image/png")):

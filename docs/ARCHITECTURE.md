@@ -1,7 +1,7 @@
 # Architecture
 
 How MultimediaToolKit is put together, why, and where to look in the code. Design decisions with their trade-offs
-are numbered in [DECISIONS.md](DECISIONS.md) (D1–D48); this document is the map.
+are numbered in [DECISIONS.md](DECISIONS.md) (D1–D49); this document is the map.
 
 ## 1. System overview
 
@@ -159,6 +159,7 @@ pod is stateless when storage is S3.
 | Cloud | moto in-process, Terraform apply to moto in CI | S3, SQS, DLQ redrive, partial batch failures |
 | Browser | Playwright (real Next build + API + SMTP sink) | sign-up → convert → download → reset password flows |
 | Load | Locust | API latency and failure rate while the worker is saturated |
+| Scaling | Locust + `--scale worker=N` | throughput vs worker count: 3.4× from 1 to 4 workers (`results/scaling.md`) |
 | Cluster | kind in CI | manifests deploy, probes pass, smoke test through the cluster |
 
 ## 8. Known limits

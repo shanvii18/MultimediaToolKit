@@ -149,6 +149,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
 | Browser e2e (Playwright, Chromium) | **6/6** pass; **13/13** pages opened; 49.6% of the opened pages' own JS executed | `frontend/e2e` + `scripts/e2e_summary.mjs` |
 | Load test (Locust, 10 users, 2 min, 3 light conversions) | **108 conversions, 0 failed; 1,812 API requests, 0 failed**; job median 7.0–8.2 s under load (one embedded worker, so jobs queue) | `loadtest/locustfile.py` + `loadtest/summarise.py` |
+| Horizontal scaling (Compose, 30 users, 1 → 4 workers) | **75 → 256.5 jobs/min (3.4×), job p95 36.6 s → 8.6 s, 0 failed jobs** | [`loadtest/scaling.py`](results/scaling.md) |
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
 Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
@@ -181,6 +182,29 @@ see the cache table), and that is the point of the test: the API itself stays fa
 type except sign-up, which is deliberately slow scrypt hashing), and nothing fails. More throughput means more
 worker replicas (`docker compose up --scale worker=3`, or the HPA in [`infra/k8s`](infra/k8s)), not a bigger API.
 The summariser refuses to write results if the run took far longer than requested (e.g. the laptop slept).
+
+### Horizontal scaling (workers vs throughput)
+```powershell
+docker compose up -d --build
+$env:SIGNUP_RATE_LIMIT_PER_HOUR = "100000"   # every simulated user signs up
+backend\.venv\Scripts\python.exe loadtest\scaling.py --workers 1 2 3 4 --users 30 --duration 2m
+```
+The script scales the `worker` service (`docker compose up -d --scale worker=N`), waits for an empty queue, runs the
+same Locust load and writes [`results/scaling.md`](results/scaling.md). Only the worker count changes between runs,
+and a run is rejected unless all 30 users signed up (an early run lost users to connection resets during ramp-up,
+which made the load unequal). Measured on this laptop:
+
+| Workers | Jobs/min | Speed-up | Job p95 (click → result) |
+|---|---|---|---|
+| 1 | 75.0 | 1.0× | 36.6 s |
+| 2 | 132.0 | 1.76× | 16.0 s |
+| 3 | 235.0 | 3.13× | 6.5 s |
+| 4 | 256.5 | 3.42× | 8.6 s |
+
+Throughput grows almost linearly to 3 workers. At 4 it flattens because every worker, the API, PostgreSQL and the
+load generator share one laptop's CPU, and 30 users with think time stop generating enough work. Each worker adds
+about 64 light jobs/min here, so ~16 workers would cover 1,000 jobs/min if the job mix stays the same (an
+extrapolation, not a measurement). Each run happened once, so expect a few percent of noise between runs.
 
 ## CI/CD
 GitHub Actions ([`.github/workflows`](.github/workflows)):

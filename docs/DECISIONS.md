@@ -303,3 +303,13 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** `upgrade_database()` takes `pg_advisory_xact_lock` before running Alembic; SQLite skips it.
 - **Why:** several pods (API replicas + workers) start together and each migrates at start-up; without a cross-process lock, two `alembic upgrade` runs can race on the same DDL. The lock makes them take turns, and the later ones find nothing to do.
 - **Trade-off:** start-up of the other pods waits for the first one's migration. A separate migration Job is the alternative, but it adds ordering between Jobs and Deployments that the lock gives for free.
+
+---
+
+## Scaling experiment
+
+### D49. Measure horizontal scaling with the same load and only the worker count changing
+- **What:** `loadtest/scaling.py` scales the Compose `worker` service to 1, 2, 3 and 4 replicas, waits for an empty queue before each run, runs the same Locust load (30 users, 2 min) and writes `results/scaling.{json,md}`. The worker service lost its fixed `container_name` so it can be scaled, and Prometheus finds every replica by DNS.
+- **Why:** "it scales" is a claim; a throughput-vs-workers table is evidence, and it costs nothing on a laptop. The first attempt showed why the guard matters: sign-ups reset during the ramp-up, users silently dropped out, and runs had 14–24 live users instead of 30. The locustfile now retries sign-up (every attempt still counted) and the script rejects a run unless all users signed up.
+- **Trade-off:** one machine runs the workers, API, database and load generator, so scaling flattens at 4 workers (3.4×) from shared CPU rather than from the design. Each configuration ran once; repeating runs and reporting the spread would be stronger. The capacity table extrapolates per-worker throughput and is labelled as such.
+

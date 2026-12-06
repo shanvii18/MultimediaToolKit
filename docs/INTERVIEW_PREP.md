@@ -75,7 +75,12 @@ at p95 ≤ 450 ms. Click-to-result was a median of 7–8 s under load against we
 worker processed jobs in sequence. So the bottleneck is worker capacity, not the API: the fix is more worker
 replicas (the Kubernetes worker HPA), ideally scaled on queue depth (KEDA) rather than CPU. I also added a guard,
 because the first run was invalid: the laptop slept and Locust recorded a 2.7-hour request. The summariser now
-refuses to publish when wall time is far above the requested duration. → `results/load_test.md`
+refuses to publish when wall time is far above the requested duration. Then I measured the fix: with the same
+30-user load, scaling workers 1 → 4 raised throughput from 75 to 256.5 jobs/min (3.4×) and cut job p95 from 36.6 s to
+8.6 s. It is close to linear up to 3 workers and flattens at 4 because everything shares one laptop's CPU. That
+experiment also caught a bug in my own benchmark: sign-ups reset during ramp-up, so some runs had fewer live users.
+The script now retries sign-up and refuses a run unless every user signed up. → `results/load_test.md`,
+`results/scaling.md`
 
 ### 11. How does the result cache work, and what are its risks?
 The key is a SHA-256 over the user, conversion, normalised parameters and the input bytes' hash. A hit marks the new
@@ -122,6 +127,7 @@ offline on a free Kaggle GPU via the notebook, because a hosted GPU costs money 
 | Result cache | 5.4×–159.1× faster | `results/cache_speedup.md` |
 | Load test | 108 jobs + 1,812 requests, 0 failures, API p95 ≤ 450 ms (except sign-up) | `results/load_test.md` |
 | Auth | 15/15 security checks; refresh 18.8 ms median | `results/auth_flow.md` |
+| Worker scaling | 1 → 4 workers: 75 → 256.5 jobs/min (3.4×), p95 36.6 s → 8.6 s | `results/scaling.md` |
 | Thumbnails | 0.45 s median upload → thumbnail | `results/thumbnail_flow.md` |
 | Browser e2e | 6/6 pass, 13/13 pages | `results/e2e.md` |
 | Backend tests | 259/259 on SQLite and PostgreSQL, 87.5% coverage | `scripts/test_report.py` |

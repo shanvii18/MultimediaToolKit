@@ -9,8 +9,9 @@
 - Built a full-stack media conversion platform (**20 conversions**, 5 formats) with **FastAPI, Next.js/TypeScript
   and PostgreSQL**, using a fault-tolerant job queue (`SKIP LOCKED` claims, leases, heartbeats, automatic retry) and
   a Redis result cache that answers repeat requests **up to 159× faster**. [results/cache_speedup.md]
-- Load-tested with **Locust**: **108 real conversions and 1,812 API requests with 0 failures** under 10 concurrent
-  users, with API p95 latency ≤ 450 ms, because media work runs off the request path. [results/load_test.md]
+- Scaled background workers horizontally with Docker Compose: going from **1 to 4 workers raised throughput 3.4×
+  (75 → 256 jobs/min) and cut p95 job latency 4× (36.6 s → 8.6 s)** under a 30-user **Locust** load, with 0 failed
+  jobs; workers coordinate through PostgreSQL `SKIP LOCKED` with no extra broker. [results/scaling.md]
 - Designed an **event-driven AWS pipeline** (S3 → SQS + dead-letter queue → Lambda, partial batch failures) in
   **Terraform**, tested on LocalStack/moto in CI; thumbnails are ready a **median 0.45 s** after upload.
   [results/thumbnail_flow.md]

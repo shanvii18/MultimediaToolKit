@@ -10,10 +10,13 @@ scrape_configs:
     static_configs:
       - targets: ["backend:8000"]
 
-  # Standalone worker: job counts, durations, peak memory (WORKER_METRICS_PORT=9101).
+  # Standalone workers: job counts, durations, peak memory (WORKER_METRICS_PORT=9101).
+  # DNS discovery finds every replica after `--scale worker=N`, not just one.
   - job_name: mtk-worker
-    static_configs:
-      - targets: ["worker:9101"]
+    dns_sd_configs:
+      - names: ["worker"]
+        type: A
+        port: 9101
 
   - job_name: prometheus
     static_configs:

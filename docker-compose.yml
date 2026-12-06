@@ -18,6 +18,8 @@ x-backend-env: &backend-env
   MODEL_CACHE_DIR: /app/models
   SIGNING_SECRET: ${SIGNING_SECRET:-}
   AUTH_MODE: ${AUTH_MODE:-}
+  # Load tests sign up many users from one IP; raise this only for them (default 10/hour).
+  SIGNUP_RATE_LIMIT_PER_HOUR: ${SIGNUP_RATE_LIMIT_PER_HOUR:-10}
   # Password-reset emails go to Mailpit (inbox: http://localhost:8025); nothing leaves your machine.
   SMTP_HOST: ${SMTP_HOST:-mailpit}
   SMTP_PORT: ${SMTP_PORT:-1025}
@@ -94,7 +96,8 @@ services:
     build:
       context: ./backend
     image: mtk-backend:local
-    container_name: mtk-worker
+    # No container_name, so the worker can be scaled: `docker compose up -d --scale worker=4`
+    # (several workers claim jobs safely with FOR UPDATE SKIP LOCKED; see loadtest/scaling.py).
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     environment:
