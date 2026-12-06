@@ -1,0 +1,15 @@
+{
+  "measured_at": "2026-12-06T08:53:13+00:00",
+  "api": "http://127.0.0.1:8000",
+  "client": "Windows 10, Python 3.11.9",
+  "input": "demo-files/talk.mp4 (video_to_audio, mp3)",
+  "timings_seconds": {
+    "health": 0.02,
+    "signup": 0.294,
+    "upload": 0.298,
+    "convert": 1.086,
+    "download": 0.265
+  },
+  "output_bytes": 37083,
+  "output_type": "audio/mpeg"
+}

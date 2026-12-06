@@ -233,6 +233,22 @@ python -m app.cli set-password --email owner@example.com   # give an existing ac
 python -m app.cli revoke --email someone@example.com       # revoke a user's CLI access keys
 ```
 
+### File storage (local disk or S3)
+`STORAGE_BACKEND=local` keeps files under `STORAGE_DIR`. `STORAGE_BACKEND=s3` uses any S3-compatible bucket through
+boto3, with the endpoint from `S3_ENDPOINT_URL`:
+
+| Where | Endpoint | Cost |
+|---|---|---|
+| Development, Docker | LocalStack: `docker compose -f docker-compose.yml -f docker-compose.aws.yml up` | free, no AWS account |
+| Development, no Docker | moto: `python -m moto.server -p 4566`, then `S3_ENDPOINT_URL=http://127.0.0.1:4566 S3_CREATE_BUCKET=true` | free |
+| Production | Backblaze B2 (10 GB free, no card) or any S3 API; Cloudflare R2 also works (`S3_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com`, `S3_REGION=auto`) but needs a payment method on file to enable it | free tier |
+
+Downloads redirect (307) to a **presigned URL** that expires after `S3_PRESIGN_TTL_SECONDS` (15 min) and forces
+`Content-Disposition: attachment` with the server-derived type. The bucket is checked at start-up and in
+`/health/ready` (503 when unusable); in development only, `STORAGE_FALLBACK_LOCAL=true` switches to local disk when the
+endpoint is down. Verified end to end with `scripts/smoke_test.py` against the moto endpoint
+([`results/smoke_s3_moto.json`](results/smoke_s3_moto.json)); this was tested against LocalStack/moto, not AWS.
+
 ## Deployment (all free tiers)
 
 | Part | Service | Notes |

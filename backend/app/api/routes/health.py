@@ -19,6 +19,7 @@ from app.core import database
 from app.core.config import settings
 from app.core.observability import QUEUE_DEPTH
 from app.models.entities import Job
+from app.services.storage_service import storage_service
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +58,26 @@ def readiness() -> dict[str, Any] | JSONResponse:
         t = time.perf_counter()
         client = _redis()
         checks["redis"] = {"ok": client is not None, "ms": round((time.perf_counter() - t) * 1000, 1)}
+    t = time.perf_counter()
+    storage_ok = _storage_ok()
+    checks["storage"] = {
+        "ok": storage_ok,
+        "backend": storage_service.backend.name,
+        "ms": round((time.perf_counter() - t) * 1000, 1),
+    }
     engines = {name: reason is None for name, reason in engine_status().items()}
-    body = {"status": "ok" if db_ok else "error", "version": settings.APP_VERSION, "checks": checks, "engines": engines}
-    return body if db_ok else JSONResponse(status_code=503, content=body)
+    ready = db_ok and storage_ok
+    body = {"status": "ok" if ready else "error", "version": settings.APP_VERSION, "checks": checks, "engines": engines}
+    return body if ready else JSONResponse(status_code=503, content=body)
+
+
+def _storage_ok() -> bool:
+    try:
+        storage_service.backend.check()
+        return True
+    except Exception as e:  # noqa: BLE001 - any failure means "not usable"
+        logger.error("Readiness: storage unavailable (%s)", type(e).__name__)
+        return False
 
 
 def _sample_queue_depth() -> None:

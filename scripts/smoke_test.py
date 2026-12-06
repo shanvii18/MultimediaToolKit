@@ -152,8 +152,11 @@ def run(api: str, timeout: float) -> dict[str, Any]:
     status, audio, headers = request("GET", f"{api}{output['download_url']}", timeout=120)
     if status != 200 or len(audio) < 1000:
         raise SmokeError(f"download returned {status} with {len(audio)} bytes")
-    if headers.get("x-content-type-options") != "nosniff":
-        raise SmokeError("download is missing the nosniff security header")
+    # Local storage: the API serves the file with nosniff. S3 storage: the API redirects to a presigned URL whose
+    # response is forced to download (Content-Disposition: attachment); buckets do not send nosniff.
+    forced_download = headers.get("content-disposition", "").lower().startswith("attachment")
+    if headers.get("x-content-type-options") != "nosniff" and not forced_download:
+        raise SmokeError("download is neither nosniff nor forced to download (could render in the browser)")
     step("download", t)
 
     request("POST", f"{api}/api/v1/auth/logout", token)

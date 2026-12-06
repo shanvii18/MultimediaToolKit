@@ -61,6 +61,10 @@ class StorageBackend(ABC):
     def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         return None
 
+    @abstractmethod
+    def check(self) -> None:
+        """Raise when the storage cannot be used right now (readiness probe, start-up check)."""
+
 
 class LocalStorageBackend(StorageBackend):
     name = "local"
@@ -98,6 +102,10 @@ class LocalStorageBackend(StorageBackend):
     def local_path(self, key: str) -> str | None:
         return self._path(key)
 
+    def check(self) -> None:
+        if not os.access(self.base_dir, os.W_OK):
+            raise OSError(f"Storage directory is not writable: {self.base_dir}")
+
 
 class S3StorageBackend(StorageBackend):
     name = "s3"
@@ -127,6 +135,8 @@ class S3StorageBackend(StorageBackend):
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},
                 retries={"max_attempts": 3, "mode": "standard"},
+                connect_timeout=3,  # a dead endpoint fails fast instead of hanging requests
+                read_timeout=60,
             ),
         )
 
@@ -158,6 +168,20 @@ class S3StorageBackend(StorageBackend):
         self.client.download_file(self.bucket, self._obj(key), dest)
         return dest
 
+    def check(self, create: bool = False) -> None:
+        """Bucket reachable with these credentials (HEAD bucket). ``create`` makes a missing bucket (dev only)."""
+        from botocore.exceptions import ClientError
+
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+        except ClientError as e:
+            code = str(e.response.get("Error", {}).get("Code"))
+            if create and code in ("404", "NoSuchBucket", "NotFound"):
+                self.client.create_bucket(Bucket=self.bucket)
+                logger.info("Created storage bucket %s", self.bucket)
+                return
+            raise
+
     def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
         return self.client.generate_presigned_url(
@@ -175,16 +199,32 @@ class S3StorageBackend(StorageBackend):
 
 
 def build_backend() -> StorageBackend:
-    if settings.STORAGE_BACKEND.strip().lower() == "s3":
-        return S3StorageBackend(
-            bucket=settings.S3_BUCKET,
-            endpoint_url=settings.S3_ENDPOINT_URL,
-            region=settings.S3_REGION,
-            access_key_id=settings.S3_ACCESS_KEY_ID,
-            secret_access_key=settings.S3_SECRET_ACCESS_KEY,
-            key_prefix=settings.S3_KEY_PREFIX,
+    """Backend from settings. S3 is checked once at start-up: in development an unreachable endpoint can fall
+    back to local disk (STORAGE_FALLBACK_LOCAL); elsewhere the error is logged and /health/ready reports it."""
+    if settings.STORAGE_BACKEND.strip().lower() != "s3":
+        return LocalStorageBackend(settings.STORAGE_DIR)
+    backend = S3StorageBackend(
+        bucket=settings.S3_BUCKET,
+        endpoint_url=settings.S3_ENDPOINT_URL,
+        region=settings.S3_REGION,
+        access_key_id=settings.S3_ACCESS_KEY_ID,
+        secret_access_key=settings.S3_SECRET_ACCESS_KEY,
+        key_prefix=settings.S3_KEY_PREFIX,
+    )
+    try:
+        backend.check(create=settings.S3_CREATE_BUCKET and settings.is_development)
+    except Exception as exc:  # noqa: BLE001 - any failure means the bucket cannot be used now
+        if settings.is_development and settings.STORAGE_FALLBACK_LOCAL:
+            logger.warning(
+                "S3 storage unreachable (%s); development fallback: storing files under %s.",
+                type(exc).__name__,
+                settings.STORAGE_DIR,
+            )
+            return LocalStorageBackend(settings.STORAGE_DIR)
+        logger.error(
+            "S3 storage check failed at start-up (%s); uploads will fail until it recovers.", type(exc).__name__
         )
-    return LocalStorageBackend(settings.STORAGE_DIR)
+    return backend
 
 
 def _sha256_file(path: str) -> str:

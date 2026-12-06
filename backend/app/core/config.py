@@ -119,6 +119,12 @@ class Settings(BaseSettings):
     S3_SECRET_ACCESS_KEY: str = ""
     S3_KEY_PREFIX: str = "mtk/"
     S3_PRESIGN_TTL_SECONDS: int = 900
+    # Create the bucket at start-up when it does not exist (LocalStack / moto in development only;
+    # real buckets are created by Terraform or by hand).
+    S3_CREATE_BUCKET: bool = False
+    # Development only: if the S3 endpoint is unreachable at start-up, use local disk instead of failing
+    # every upload (like ALLOW_SQLITE_FALLBACK). Ignored outside ENVIRONMENT=development.
+    STORAGE_FALLBACK_LOCAL: bool = False
     # Scratch space for jobs (downloaded inputs, intermediates). Cleaned after each job.
     WORK_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "work")
 

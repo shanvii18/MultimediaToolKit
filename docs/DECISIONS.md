@@ -214,3 +214,22 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Why:** no "first sign-up becomes admin" race on a public site, and no way to lock out the last admin by accident. The UI only hides controls; the API enforces access (a forged `role: admin` claim gets 403, tested).
 - **Trade-off:** no fine-grained permissions; two roles cover what this app needs.
 
+---
+
+## Phase 7: S3 storage
+
+### D36. One boto3 backend for every S3 API; endpoint from the environment
+- **What:** `S3StorageBackend` takes `S3_ENDPOINT_URL`, so LocalStack, moto, Backblaze B2, Cloudflare R2, MinIO and AWS S3 are configuration, not code. Path-style addressing, SigV4, 3 s connect timeout.
+- **Why:** development and CI need no AWS account (zero cost) and production can use a free tier without a credit card (B2). The same code path is tested in-process with moto.
+- **Trade-off:** provider-specific features (R2 public buckets, S3 Object Lambda) are not used. Cloudflare R2 needs a payment method on file to enable, so it is documented but not the default.
+
+### D37. Check the bucket at start-up; local fallback only in development
+- **What:** start-up runs `HEAD bucket` (and creates it only when `S3_CREATE_BUCKET=true` in development). If it fails: development with `STORAGE_FALLBACK_LOCAL=true` → local disk with a warning; otherwise the API still starts, logs the error, and `/health/ready` answers 503 with `storage.ok=false` while `/health` stays 200.
+- **Why:** a broken storage config is visible immediately instead of at the first upload. Liveness stays green because restarting the container would not fix a remote bucket (no restart loop); readiness takes it out of the load balancer.
+- **Trade-off:** in production there is deliberately no silent fallback: files written to an ephemeral disk would be lost on the next restart, which is worse than a clear 503.
+
+### D38. Downloads: presigned GET, forced attachment, 15-minute expiry
+- **What:** the API authorises the download (signed app URL or owner token), then redirects to a presigned S3 URL with `response-content-type`, `response-content-disposition: attachment` and `ExpiresIn=S3_PRESIGN_TTL_SECONDS`.
+- **Why:** bytes go straight from the bucket to the browser (no API bandwidth or memory), and a leaked link stops working after minutes. Forcing attachment with the server-derived type replaces the `nosniff`/CSP headers the API sets on local downloads, which a bucket does not send.
+- **Trade-off:** uploads still pass through the API (it validates type and size and hashes the file for the result cache); presigned direct uploads are future work.
+
