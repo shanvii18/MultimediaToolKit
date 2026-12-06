@@ -6,11 +6,26 @@
 
 Convert anything into anything: **5 formats (Text, Image, Audio, Video, Animation) and 20 directed conversions**. Each one does a real operation and produces a real downloadable file.
 
+A full-stack media platform built like a production service: an async job queue with leases and recovery, JWT auth
+with rotating refresh cookies, S3 storage with an event-driven thumbnail pipeline (SQS → Lambda, Terraform), Redis
+caching, Prometheus/Grafana, Docker, Kubernetes, and CI that runs unit, PostgreSQL, browser and infrastructure tests.
+Every number in this README comes from a script you can re-run ([Measured results](#measured-results)).
+
 - **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind, dark and light mode, responsive
 - **Backend:** FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (SQLite for local dev), a durable DB-backed job queue (optional Redis wake-ups), and S3-compatible storage
 - **Engines:** FFmpeg, faster-whisper, Kokoro-82M TTS, Tesseract OCR and Pillow, all on CPU. An optional hosted AI provider (Cloudflare Workers AI or Hugging Face, plus Google Gemini for image description and speech) handles generative image models, image description and, when configured, faster cloud speech (see [Speech engines](#speech-engines)).
+- **Infrastructure:** Docker Compose, Kubernetes (kind, kustomize, HPA), Terraform (S3, SQS, Lambda, IAM) on LocalStack/moto, GitHub Actions CI/CD, GHCR, Azure Container Apps (Bicep)
+- **Quality and operations:** pytest (SQLite + PostgreSQL), Playwright, Locust, ruff/black/mypy, Prometheus + Grafana, structured JSON logs, OpenTelemetry (opt-in)
 
 **Live demo:** https://multimedia-tool-kit.vercel.app (free account: sign up with email and password) · **API:** https://mtk-backend.onrender.com/health · **Presenting?** See [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+
+| Image → Text (OCR) | Text → Image (poster) |
+|---|---|
+| ![OCR result](docs/screenshots/ocr-result.png) | ![Poster result](docs/screenshots/poster-result.png) |
+| **Conversion catalogue** | **Conversion history** |
+| ![Catalogue](docs/screenshots/convert-catalogue.png) | ![History](docs/screenshots/history.png) |
+
+<sub>Screenshots are taken from the real app by a Playwright script (`SCREENSHOTS=1 npx playwright test screenshots`).</sub>
 
 ---
 
@@ -46,22 +61,32 @@ The live status of every conversion and mode on a given server is available at `
 ## Features
 - **Conversion workspace** (`/convert/[id]`), generated from the backend registry: drag-and-drop upload, local preview (scrub a video to pick a frame), mode and settings forms, live progress with step messages, and audio, image and text previews with downloads.
 - **Conversion history** (`/jobs`) with filters, errors and all output files. **Projects and media library** (`/projects`) with search, type filter, previews and delete.
-- **Public accounts:** anyone can sign up with an email and password (scrypt-hashed). Sign-in issues a random,
-  expiring session token, stored hashed. Sign-up and sign-in are rate-limited. Every user sees only their own
-  files, jobs and history, and downloads use short-lived signed links.
+- **Public accounts:** anyone can sign up with an email and password (scrypt-hashed). Sign-in issues a 15-minute JWT
+  (kept in memory) and a rotating refresh token in an httpOnly cookie with reuse detection; password reset by email;
+  `user`/`admin` roles. Sign-up and sign-in are rate-limited. Every user sees only their own files, jobs and history,
+  and downloads use short-lived signed links. Details: [Accounts and sign-in security](#accounts-and-sign-in-security).
 - **Reliability:** durable job queue with leases, heartbeats and automatic recovery; FFmpeg timeouts; honest error codes (`NO_SPEECH`, `NO_AUDIO`, `INPUT_TOO_LONG`, `AI_PROVIDER_ERROR`, …); failed jobs leave no partial files behind.
 - **Security:** server-derived MIME types, `nosniff` and sandbox CSP on downloads, upload allow-list and size cap, path-traversal-safe storage keys, and refusal to start in production with an unsafe configuration.
 
 ## Architecture
-```text
-Next.js (Vercel)  ──HTTPS + Bearer key──►  FastAPI API ──► PostgreSQL (jobs = durable queue, Alembic)
-                                              │  ▲                 ▲
-                                              ▼  │ signed URLs     │ claim / heartbeat / recover
-                                     S3-compatible storage   Worker (embedded thread or `python -m app.worker`)
-                                     (local disk in dev)        └─ registry → pipelines → adapters:
-                                                                   FFmpeg · Whisper · Kokoro · Tesseract ·
-                                                                   Pillow graphics/motion · AI provider (opt.)
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| FE["Next.js 14<br/>(Vercel)"]
+  FE -->|"/api proxy<br/>JWT + refresh cookie"| API["FastAPI API<br/>/api/v1"]
+  API -->|"jobs = durable queue<br/>(Alembic)"| PG[(PostgreSQL)]
+  API -->|"wake-ups, result cache,<br/>rate limits"| R[(Redis)]
+  API -->|"presigned URLs"| S3[("S3-compatible storage<br/>R2 / B2 · LocalStack in dev")]
+  W["Worker(s)<br/>python -m app.worker"] -->|"claim · heartbeat · recover"| PG
+  R -.->|wake| W
+  W --> ENG["Engines: FFmpeg · Whisper · Kokoro ·<br/>Tesseract · Pillow · AI provider (opt.)"]
+  W -->|outputs| S3
+  S3 -->|ObjectCreated| Q[[SQS + DLQ]] --> L["Thumbnail Lambda<br/>(or local consumer)"] -->|thumbnails/| S3
+  API & W -->|/metrics| P[Prometheus → Grafana]
+  API -.->|"opt-in OTel"| AI[Azure App Insights]
 ```
+Runs the same way under Docker Compose, on Kubernetes (kind: HPAs for API, worker and frontend) and on free hosting
+(Vercel + Render + Neon). Deeper write-up: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 Code map: `backend/app/engines/registry.py` (the 20 conversions), `backend/app/engines/pipelines/` (workflows), `backend/app/adapters/` (engines), `frontend/src/app/convert/` (workspace UI).
 
 ## Local development
@@ -116,7 +141,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 
 | What | Result | Script |
 |---|---|---|
-| Backend tests | 237/237 pass on SQLite, 237/237 on PostgreSQL 16; 87.6% line coverage | `scripts/test_report.py` |
+| Backend tests | **259/259** pass on SQLite and **259/259** on PostgreSQL; 87.5% / 87.4% line coverage | `scripts/test_report.py` |
 | Conversion modes that work | **27/27** runnable local modes succeed end to end through the API | `scripts/bench_conversions.py` |
 | Within 5 s (click → result, warm) | **25/27**; over: `text_to_audio/speak` 5.22 s, `text_to_video/slides` 6.42 s (local Kokoro TTS on CPU) | `scripts/bench_conversions.py` |
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
@@ -160,8 +185,13 @@ The summariser refuses to write results if the run took far longer than requeste
 ## CI/CD
 GitHub Actions ([`.github/workflows`](.github/workflows)):
 - **CI** (every push and pull request): ruff + black + mypy → the full pytest suite on **SQLite and PostgreSQL 16**
-  with coverage → frontend typecheck, lint (0 warnings) and production build → both Docker images built, and the
-  backend container must start, pass `/health` and run as the non-root user.
+  with coverage → frontend typecheck, lint (0 warnings) and production build → **Playwright** browser tests against
+  the real stack → **Terraform** fmt/validate/apply to moto plus the S3 → SQS → thumbnail pipeline end to end, and a
+  Bicep build → both Docker images built, and the backend container must start, pass `/health` and run as the
+  non-root user.
+- **Kubernetes** (`k8s.yml`, on manifest changes or by hand): the whole stack on a kind cluster in the runner, then
+  a smoke test through it.
+- **Release** (`release.yml`, on `v*.*.*` tags): GHCR images with provenance attestations and Trivy scans.
 - **Deploy (Render)**: runs only after CI succeeds on a push to `main`. It calls the Render deploy hook
   (GitHub secret `RENDER_DEPLOY_HOOK_URL`) and waits for `/health`. `render.yaml` turns Render's own auto-deploy off,
   so an untested commit never reaches production.
@@ -170,7 +200,8 @@ GitHub Actions ([`.github/workflows`](.github/workflows)):
 - **Logs:** one JSON object per line in production (`LOG_FORMAT=json`, readable text in development). Every line carries
   a `request_id`; clients may send `X-Request-ID` (letters, digits, `-_.`, ≤ 64 chars) and get it back in the response.
 - **Health:** `GET /health` → `{"status":"ok"}` (liveness, 503 if the database is down). `GET /health/ready` also
-  checks Redis and lists the media engines and the app version.
+  checks storage (local disk or S3 bucket, 503 when unreachable) and Redis, and lists the media engines and the
+  app version.
 - **Metrics:** `GET /metrics` (Prometheus format; set `METRICS_TOKEN` to require `Authorization: Bearer <token>`).
   The worker serves its job metrics on `WORKER_METRICS_PORT` (9101 in Compose). Series: HTTP requests and latency
   per route template, jobs finished per conversion and status, job duration, peak job memory, queue depth.
@@ -318,5 +349,14 @@ HorizontalPodAutoscalers, PostgreSQL StatefulSet, Redis, an in-cluster S3 (moto)
   [`deploy-azure.yml`](.github/workflows/deploy-azure.yml) workflow (OIDC, no stored password). Not deployed by the
   maintainers; CI compiles the template. See [`infra/azure/README.md`](infra/azure/README.md).
 
+## Future work
+- **Queue-depth autoscaling** for workers (KEDA on the `jobs` table or Redis) instead of CPU.
+- **GPU modes online:** the 5 *coming soon* video-generation modes run offline on Kaggle today; a pay-per-second GPU
+  endpoint would bring them online (not free, so out of scope for now).
+- **Resumable/multipart uploads** straight to S3 with presigned POSTs, so large videos skip the API.
+- **WebSocket/SSE job progress** instead of polling every 0.5–2 s.
+- **Per-user quotas and billing hooks** on top of the existing usage events.
+- **OpenTelemetry traces end to end** (browser → API → worker) with a free backend such as Grafana Tempo.
+
 ## Licences
-Project licence: [MIT](LICENSE). Third-party: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md). Most engines and models are permissively licensed. Exception: `phonemizer`/`espeak-ng` (used by Kokoro) are GPL-3.0, which is fine for hosting, but don't publish Docker images without reviewing docs/LICENSE_AUDIT.md §4.1.
+Project licence: [MIT](LICENSE). Third-party: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md). Most engines and models are permissively licensed. Exception: `phonemizer`/`espeak-ng` (used by Kokoro) are GPL-3.0. That is fine for hosting; published images carry the licence texts and a written source offer in `/licenses` ([backend/NOTICE](backend/NOTICE), docs/LICENSE_AUDIT.md §4.1).
