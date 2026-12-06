@@ -182,6 +182,23 @@ class S3StorageBackend(StorageBackend):
                 return
             raise
 
+    def thumbnail_url(self, key: str, ttl_seconds: int) -> str | None:
+        """Presigned URL of the thumbnail made for ``key`` by the thumbnail Lambda, or None if there is none yet."""
+        from botocore.exceptions import ClientError
+
+        from app.services.thumbnails import thumbnail_key
+
+        obj = thumbnail_key(self._obj(key), settings.THUMBNAIL_PREFIX)
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=obj)
+        except ClientError:
+            return None
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": obj, "ResponseContentType": "image/jpeg"},
+            ExpiresIn=ttl_seconds,
+        )
+
     def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
         return self.client.generate_presigned_url(

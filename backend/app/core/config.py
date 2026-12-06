@@ -125,6 +125,14 @@ class Settings(BaseSettings):
     # Development only: if the S3 endpoint is unreachable at start-up, use local disk instead of failing
     # every upload (like ALLOW_SQLITE_FALLBACK). Ignored outside ENVIRONMENT=development.
     STORAGE_FALLBACK_LOCAL: bool = False
+    # Phase 8: S3 ObjectCreated -> SQS -> thumbnail Lambda (or `python -m app.worker.thumbnails`).
+    # Only the consumer needs the queue URL; the API just looks for thumbnails/<name>.jpg in the bucket.
+    THUMBNAIL_QUEUE_URL: str = ""
+    THUMBNAIL_PREFIX: str = "thumbnails/"
+
+    # Optional: Azure Application Insights tracing (app/core/telemetry.py, Azure Container Apps deployment)
+    APPLICATIONINSIGHTS_CONNECTION_STRING: str = ""
+    OTEL_SERVICE_NAME: str = "mtk-backend"
     # Scratch space for jobs (downloaded inputs, intermediates). Cleaned after each job.
     WORK_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "work")
 

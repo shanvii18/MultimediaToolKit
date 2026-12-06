@@ -29,6 +29,8 @@ services:
       SERVICES: s3,sqs,lambda,iam,logs
       AWS_DEFAULT_REGION: us-east-1
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      # 1 = create nothing at start; build everything with Terraform instead (incl. the real Lambda).
+      MTK_SKIP_BOOTSTRAP: ${MTK_SKIP_BOOTSTRAP:-0}
     ports:
       - "4566:4566"
     volumes:
@@ -52,3 +54,21 @@ services:
       <<: *aws-env
     depends_on:
       localstack: { condition: service_healthy }
+
+  # Thumbnail consumer: polls the SQS queue and runs the same handler code as the Lambda. Stop it when the
+  # real Lambda is deployed to LocalStack with Terraform (both may run: SQS gives each message to one of them).
+  thumbnails:
+    build:
+      context: ./backend
+    image: mtk-backend:local
+    container_name: mtk-thumbnails
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker.thumbnails"]
+    environment:
+      <<: *aws-env
+    healthcheck:
+      disable: true
+    depends_on:
+      localstack: { condition: service_healthy }
+    networks: [mtk-network]
+

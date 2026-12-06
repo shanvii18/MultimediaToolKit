@@ -233,3 +233,41 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Why:** bytes go straight from the bucket to the browser (no API bandwidth or memory), and a leaked link stops working after minutes. Forcing attachment with the server-derived type replaces the `nosniff`/CSP headers the API sets on local downloads, which a bucket does not send.
 - **Trade-off:** uploads still pass through the API (it validates type and size and hashes the file for the result cache); presigned direct uploads are future work.
 
+---
+
+## Phase 8: Event-driven thumbnails, Terraform
+
+### D39. S3 event → SQS → Lambda, not "API calls Lambda"
+- **What:** the bucket sends `ObjectCreated` (prefix `media/`) to an SQS queue; the Lambda consumes it in batches of up to 10 with `ReportBatchItemFailures`; after 3 failed receives a message moves to a dead-letter queue.
+- **Why:** the upload request does not wait for or even know about thumbnails (decoupled, no added latency). The queue absorbs bursts, retries failures, and keeps poison messages (a corrupt image) out of the way in the DLQ for inspection. Partial-batch responses mean one bad image does not re-run the nine good ones.
+- **Trade-off:** eventual consistency: the thumbnail appears ~0.5 s later (measured), so the API answers 404 until then and the client polls. At-least-once delivery means a thumbnail may be made twice; writing to a fixed key makes that idempotent.
+
+### D40. One handler file for Lambda and for a local consumer
+- **What:** `app/services/thumbnails.py` depends only on the standard library, boto3 and Pillow. Lambda runs `lambda_handler`; `python -m app.worker.thumbnails` long-polls SQS and calls `handle_event` with the identical event shape, deleting only the successful messages.
+- **Why:** moto (no Docker) cannot run Lambda code, and a small single server may not want Lambda at all. Both paths are the same code, so the tests and the CI pipeline exercise what Lambda would run.
+- **Trade-off:** Pillow must be bundled for Linux in the Lambda zip (`build_thumbnail_lambda.py` downloads the manylinux wheel), 7 MB.
+
+### D41. Terraform targets LocalStack/moto by default; least privilege; no secrets in state
+- **What:** `localstack = true` by default switches the AWS provider to the emulator endpoint. The Lambda role may only read `media/*`, write `thumbnails/*` and consume its queue; the queue only accepts messages from this bucket (`aws:SourceArn`). The app gets an IAM policy, but no access keys are created by Terraform.
+- **Why:** zero cost and no accidental AWS spend; access keys in state would put secrets in a file. CI applies the configuration to moto on every push, so it is checked, not just formatted.
+- **Trade-off:** emulators differ from AWS in details (moto accepts some invalid configurations); the docs say "tested on LocalStack/moto", never "deployed to AWS".
+
+---
+
+## Phase 9: Images and Azure
+
+### D42. GHCR, tags from git, provenance, scan that reports
+- **What:** `release.yml` runs on `v*.*.*` tags: semver + short-SHA tags, OCI labels, a build-provenance attestation per image, a Trivy scan uploaded as SARIF.
+- **Why:** GHCR is free for public repositories and uses the workflow's own token (no registry secret). Provenance lets anyone verify an image came from this repository's CI (`gh attestation verify`).
+- **Trade-off:** Trivy reports instead of blocking: unfixable base-image CVEs would otherwise block every release. They are visible in the Security tab, and fixes come from rebuilding on a newer base.
+
+### D43. Publishing the backend image means distributing GPL code
+- **What:** the image includes `/licenses/NOTICE` (GPL components, written source offer), every Python package's licence file and `python-packages.txt` with exact versions. The release workflow checks these exist before scanning.
+- **Why:** `docs/LICENSE_AUDIT.md` §4.1: hosting needed nothing, but distributing phonemizer/espeak-ng (GPL-3.0) in an image requires licence texts and access to corresponding source. The app's own code is MIT (GPL-compatible) and public, which covers the strict "combined work" reading too.
+- **Trade-off:** a few hundred KB of licence files in the image. Replacing the GPL phonemiser would remove the obligation but would change the TTS stack; not worth it for a portfolio project.
+
+### D44. Azure Container Apps via Bicep, opt-in tracing, nothing deployed
+- **What:** Bicep (no Terraform state to secure) for Log Analytics (daily cap), workspace-based Application Insights and a scale-to-zero Container App with startup/liveness/readiness probes and secret references. OIDC login in a manual workflow that skips when not configured. Tracing via `azure-monitor-opentelemetry` only in the `-azure` image and only with a connection string; the FastAPI app is instrumented explicitly.
+- **Why:** shows a second cloud with real cost guards, without adding a paid dependency (Azure for Students needs no card) or making the default image heavier.
+- **Trade-off:** it cannot be called "deployed" until someone runs it with their subscription; CI compiles the Bicep, and the telemetry tests only cover the off and package-missing paths.
+

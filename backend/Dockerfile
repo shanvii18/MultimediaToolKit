@@ -18,8 +18,14 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 # Only requirements first, so this layer is cached until dependencies change.
-COPY requirements.txt .
+COPY requirements.txt requirements-azure.txt ./
 RUN pip install --upgrade pip && pip install -r requirements.txt
+# Optional Application Insights tracing (the "-azure" image variant).
+ARG INSTALL_AZURE=0
+RUN if [ "$INSTALL_AZURE" = "1" ]; then pip install -r requirements-azure.txt; fi
+
+# Licence texts of every installed Python package, plus their exact versions (GPL source offer: see NOTICE).
+RUN mkdir -p /opt/licenses/python     && pip list --format=freeze > /opt/licenses/python-packages.txt     && for d in /opt/venv/lib/python*/site-packages/*.dist-info; do          name=$(basename "$d" .dist-info);          for f in "$d"/LICENSE* "$d"/LICENCE* "$d"/COPYING* "$d"/licenses/*; do            [ -f "$f" ] && mkdir -p "/opt/licenses/python/$name" && cp "$f" "/opt/licenses/python/$name/";          done;        done; true
 
 # ---------------------------------------------------------------- runtime
 FROM python:${PYTHON_VERSION}-slim AS runtime
@@ -47,6 +53,8 @@ RUN groupadd --system --gid 10001 app \
 
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /opt/licenses /licenses
+COPY NOTICE /licenses/NOTICE
 COPY --chown=app:app . .
 
 # /app itself must be writable too: the development default database is SQLite at /app/multimediatoolkit.db.

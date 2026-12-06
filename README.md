@@ -121,6 +121,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | Within 5 s (click → result, warm) | **25/27**; over: `text_to_audio/speak` 5.22 s, `text_to_video/slides` 6.42 s (local Kokoro TTS on CPU) | `scripts/bench_conversions.py` |
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
 | Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
+| Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
 Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
@@ -249,6 +250,14 @@ Downloads redirect (307) to a **presigned URL** that expires after `S3_PRESIGN_T
 endpoint is down. Verified end to end with `scripts/smoke_test.py` against the moto endpoint
 ([`results/smoke_s3_moto.json`](results/smoke_s3_moto.json)); this was tested against LocalStack/moto, not AWS.
 
+### Thumbnails: S3 → SQS → Lambda (Terraform, LocalStack)
+Image uploads on S3 storage get a 320 px thumbnail asynchronously: S3 `ObjectCreated` → SQS (with a dead-letter
+queue) → a Python Lambda (or `python -m app.worker.thumbnails` where Lambda cannot run) → `thumbnails/<name>.jpg`,
+served by `GET /api/v1/assets/{id}/thumbnail` as a presigned URL. Infrastructure is Terraform in
+[`infra/terraform`](infra/terraform), applied to LocalStack or moto (no AWS account). CI applies it to moto and runs the
+pipeline end to end. Measured: thumbnail ready a median **0.45 s** after upload
+([`results/thumbnail_flow.md`](results/thumbnail_flow.md)). Details: [`infra/README.md`](infra/README.md).
+
 ## Deployment (all free tiers)
 
 | Part | Service | Notes |
@@ -273,6 +282,17 @@ Backend environment (set in the Render dashboard; secrets never committed):
 
 Long media may exceed 512 MB on the free plan; the per-job memory watchdog then stops the job with a clear error
 instead of letting the server crash. See [docs/archive/DEPLOYMENT_PROGRESS.md](docs/archive/DEPLOYMENT_PROGRESS.md) for the migration record.
+
+### Container images (GHCR) and Azure Container Apps
+- **Images:** pushing a tag `vX.Y.Z` runs [`release.yml`](.github/workflows/release.yml), which builds
+  `ghcr.io/<owner>/mtk-backend` (plus a `-azure` variant with Application Insights tracing) and `mtk-frontend`, adds a
+  signed build-provenance attestation, and scans them with Trivy (results in the Security tab). The backend image
+  ships GPL-3.0 components (phonemizer, espeak-ng), so it carries their licence texts, exact versions and a written
+  source offer in `/licenses` ([`backend/NOTICE`](backend/NOTICE)).
+- **Azure (optional):** [`infra/azure/main.bicep`](infra/azure/main.bicep) defines Container Apps (scale to zero),
+  Log Analytics (daily cap inside the free allowance) and Application Insights; deploy with the manual
+  [`deploy-azure.yml`](.github/workflows/deploy-azure.yml) workflow (OIDC, no stored password). Not deployed by the
+  maintainers; CI compiles the template. See [`infra/azure/README.md`](infra/azure/README.md).
 
 ## Licences
 Project licence: [MIT](LICENSE). Third-party: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md). Most engines and models are permissively licensed. Exception: `phonemizer`/`espeak-ng` (used by Kokoro) are GPL-3.0, which is fine for hosting, but don't publish Docker images without reviewing docs/LICENSE_AUDIT.md §4.1.

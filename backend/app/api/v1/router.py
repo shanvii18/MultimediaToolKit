@@ -151,6 +151,24 @@ def delete_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depe
     return Response(status_code=204)
 
 
+@router.get("/assets/{asset_id}/thumbnail")
+def asset_thumbnail(
+    asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict[str, str]:
+    """Short-lived URL of the asset's thumbnail (made asynchronously by the S3 -> SQS -> Lambda pipeline).
+
+    404 while it does not exist yet, for non-images, and when storage is not S3. Returned as JSON (not a redirect)
+    so a page can fetch it with its Bearer token and then use the URL in an ``<img>``.
+    """
+    asset = _get_owned_asset(db, asset_id, user)
+    backend = storage_service.backend
+    finder = getattr(backend, "thumbnail_url", None)
+    url = finder(asset.storage_key, settings.S3_PRESIGN_TTL_SECONDS) if finder else None
+    if not url:
+        raise HTTPException(status_code=404, detail="No thumbnail for this asset (yet).")
+    return {"url": url}
+
+
 @router.get("/assets/{asset_id}/download")
 def download_asset(
     asset_id: str,

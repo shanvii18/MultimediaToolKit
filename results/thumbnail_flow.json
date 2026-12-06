@@ -1,0 +1,16 @@
+{
+  "measured_at": "2026-12-06T09:03:49+00:00",
+  "api": "http://127.0.0.1:8000",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "runs": 5,
+  "upload_to_thumbnail_median_s": 0.45,
+  "upload_to_thumbnail_max_s": 1.02,
+  "thumbnail_sizes": [
+    "320x180",
+    "320x180",
+    "320x180",
+    "320x180",
+    "320x180"
+  ],
+  "all_within_320px": true
+}

@@ -16,9 +16,12 @@ from app.api.v1.router import router as api_v1_router
 from app.core.config import settings
 from app.core.migrations import upgrade_database
 from app.core.observability import REQUEST_ID_HEADER, request_context_middleware, setup_logging
+from app.core.telemetry import instrument_app, setup_azure_monitor
 
 setup_logging(settings.effective_log_format, settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
+# Application Insights tracing (no-op unless APPLICATIONINSIGHTS_CONNECTION_STRING is set).
+TRACING = setup_azure_monitor()
 
 # Bring the database schema to the latest Alembic revision before serving requests.
 upgrade_database()
@@ -116,6 +119,9 @@ app.include_router(health_router)
 app.include_router(api_v1_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+
+if TRACING:
+    instrument_app(app)
 
 
 @app.get("/", tags=["Health"])

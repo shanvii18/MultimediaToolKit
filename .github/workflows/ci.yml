@@ -2,6 +2,7 @@
 #   backend-quality  ruff + black + mypy
 #   backend-tests    full pytest suite twice: SQLite and PostgreSQL 16 (service container), with coverage
 #   frontend         typecheck + lint (0 warnings) + production build
+#   infra            terraform fmt/validate + apply to moto, thumbnail pipeline end to end, Bicep build
 #   docker           build both images (no push here; publishing happens in a later workflow)
 name: CI
 
@@ -38,9 +39,9 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - name: ruff (lint)
-        run: ruff check --config pyproject.toml app migrations ../scripts ../monitoring --output-format github
+        run: ruff check --config pyproject.toml app migrations ../scripts ../monitoring ../infra --output-format github
       - name: black (format)
-        run: black --config pyproject.toml --check app migrations ../scripts ../monitoring
+        run: black --config pyproject.toml --check app migrations ../scripts ../monitoring ../infra
       - name: mypy (types)
         run: mypy app
 
@@ -127,6 +128,57 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  infra:
+    name: Terraform + S3/SQS thumbnail pipeline (moto)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: terraform fmt and validate
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -input=false
+          terraform validate
+      - name: Azure Bicep compiles (no Azure login needed)
+        run: az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install backend
+        run: pip install -r backend/requirements-dev.txt
+      - name: Emulated AWS (moto) + terraform apply
+        run: |
+          python -m moto.server -p 4566 -H 127.0.0.1 > moto.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:4566/ && break; sleep 1; done
+          cd infra/terraform && terraform apply -auto-approve -input=false -var-file=moto.tfvars
+      - name: API on S3 + thumbnail consumer, end-to-end check
+        working-directory: backend
+        env:
+          ENVIRONMENT: development
+          AUTH_MODE: access_key
+          STORAGE_BACKEND: s3
+          S3_ENDPOINT_URL: http://127.0.0.1:4566
+          S3_BUCKET: mtk-media
+          S3_KEY_PREFIX: media/
+          S3_REGION: us-east-1
+          S3_ACCESS_KEY_ID: test
+          S3_SECRET_ACCESS_KEY: test
+          THUMBNAIL_QUEUE_URL: http://127.0.0.1:4566/123456789012/mtk-thumbnails
+        run: |
+          python -m uvicorn app.main:app --port 8000 > api.log 2>&1 &
+          python -m app.worker.thumbnails > thumbs.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8000/health && break; sleep 1; done
+          python ../scripts/check_thumbnail_flow.py --api http://127.0.0.1:8000 --runs 3
+          cat ../results/thumbnail_flow.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 50 moto.log backend/api.log backend/thumbs.log || true
 
   docker:
     name: Docker images build
