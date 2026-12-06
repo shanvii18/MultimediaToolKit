@@ -301,6 +301,12 @@ Backend environment (set in the Render dashboard; secrets never committed):
 Long media may exceed 512 MB on the free plan; the per-job memory watchdog then stops the job with a clear error
 instead of letting the server crash. See [docs/archive/DEPLOYMENT_PROGRESS.md](docs/archive/DEPLOYMENT_PROGRESS.md) for the migration record.
 
+### Kubernetes (kind, local)
+`.\scripts\kind_up.ps1` creates a kind cluster and runs everything on it: API, worker and frontend with
+HorizontalPodAutoscalers, PostgreSQL StatefulSet, Redis, an in-cluster S3 (moto) and Mailpit, under the
+*restricted* Pod Security Standard, then smoke-tests through the cluster. Details and design notes:
+[`infra/k8s/README.md`](infra/k8s/README.md). CI runs the same script on a GitHub runner (`k8s.yml`).
+
 ### Container images (GHCR) and Azure Container Apps
 - **Images:** pushing a tag `vX.Y.Z` runs [`release.yml`](.github/workflows/release.yml), which builds
   `ghcr.io/<owner>/mtk-backend` (plus a `-azure` variant with Application Insights tracing) and `mtk-frontend`, adds a

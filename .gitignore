@@ -148,3 +148,4 @@ infra/terraform/.terraform/
 *.tfstate.*
 .terraform.lock.hcl.bak
 results/load_*.csv
+infra/k8s/secrets.env

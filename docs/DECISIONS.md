@@ -289,3 +289,17 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** Playwright starts three servers: the FastAPI app (fresh SQLite per run, embedded worker), the production Next.js build (so the `/api` proxy and the httpOnly refresh cookie behave as deployed) and `e2e/smtp-sink.mjs`, about 70 lines of Node that accepts SMTP and exposes the inbox over HTTP. The tests read the password-reset link from it.
 - **Why:** mocks would miss what usually breaks: the proxy, cookies, CSRF header, the worker finishing a job, the email link. Mailpit would need Docker, which neither this laptop nor every CI runner has running; the sink needs nothing but Node.
 - **Trade-off:** slower than component tests (about 50 s) and only Chromium. Coverage is reported as pages opened plus V8 byte coverage of the app's own page bundles, not source-mapped line coverage. It is an honest signal of what the browser actually ran, but not comparable to the backend's line coverage.
+
+---
+
+## Phase 12: Kubernetes
+
+### D47. kind + kustomize, stateless pods, one script for laptop and CI
+- **What:** plain manifests with kustomize (no Helm): API, worker and frontend Deployments with HPAs, PostgreSQL as a StatefulSet, moto as in-cluster S3, the restricted Pod Security Standard on the namespace. `scripts/kind_up.ps1` does cluster, images, metrics-server, the CoreDNS rewrite, secrets, apply, wait and smoke test. CI runs it with `pwsh`.
+- **Why:** kind is free and identical on a laptop and a CI runner. Kustomize ships with kubectl and keeps the YAML readable, and a chart would be indirection for a single environment. S3 storage makes replicas interchangeable, which is the precondition for autoscaling; local disk would need ReadWriteMany volumes that kind does not provide.
+- **Trade-off:** moto loses files on restart (fine for a demo, stated in the docs). The `s3.localtest.me` trick depends on public DNS for the browser side. The worker HPA scales on CPU, while queue depth would be the better signal (KEDA could read it), at the cost of another component.
+
+### D48. PostgreSQL advisory lock around start-up migrations
+- **What:** `upgrade_database()` takes `pg_advisory_xact_lock` before running Alembic; SQLite skips it.
+- **Why:** several pods (API replicas + workers) start together and each migrates at start-up; without a cross-process lock, two `alembic upgrade` runs can race on the same DDL. The lock makes them take turns, and the later ones find nothing to do.
+- **Trade-off:** start-up of the other pods waits for the first one's migration. A separate migration Job is the alternative, but it adds ordering between Jobs and Deployments that the lock gives for free.

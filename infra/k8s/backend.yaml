@@ -1,0 +1,147 @@
+# FastAPI API. Stateless (files in S3, state in PostgreSQL, wake-ups in Redis), so the HPA can add replicas.
+# Jobs run in the separate worker Deployment (EMBEDDED_WORKER=false), which scales on its own.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  type: NodePort # kind: http://localhost:8000/docs
+  selector: { app: backend }
+  ports:
+    - { name: http, port: 8000, targetPort: http, nodePort: 30800 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1 # the HPA owns the count after the first apply
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } # zero-downtime rollouts
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # "app" in the image
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: mtk-backend
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: { name: mtk-config }
+            - secretRef: { name: mtk-secrets }
+          env:
+            - { name: EMBEDDED_WORKER, value: "false" }
+            - { name: PORT, value: "8000" }
+          ports:
+            - { containerPort: 8000, name: http }
+          # Migrations run at start-up (serialised across pods by a PostgreSQL advisory lock): allow 2 min.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe: # the process answers: restart only if it hangs
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe: # database + storage reachable: otherwise taken out of the Service, not restarted
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: models
+          emptyDir: {}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: backend }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120 # avoid flapping after a burst
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: backend }
+---
+# The bucket on the in-cluster S3 (moto). The API never creates buckets outside development (real buckets come from
+# Terraform), so this one-off Job does it, with boto3 from the backend image. Safe to run again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-bucket
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: create-bucket
+          image: mtk-backend
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: { name: mtk-config }
+            - secretRef: { name: mtk-secrets }
+          command:
+            - python
+            - -c
+            - |
+              import os, boto3
+              s3 = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT_URL"], region_name=os.environ["S3_REGION"],
+                                aws_access_key_id=os.environ["S3_ACCESS_KEY_ID"],
+                                aws_secret_access_key=os.environ["S3_SECRET_ACCESS_KEY"])
+              names = [b["Name"] for b in s3.list_buckets().get("Buckets", [])]
+              if os.environ["S3_BUCKET"] not in names:
+                  s3.create_bucket(Bucket=os.environ["S3_BUCKET"])
+              print("bucket ready:", os.environ["S3_BUCKET"])
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }

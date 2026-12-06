@@ -1,0 +1,57 @@
+# MultimediaToolKit on Kubernetes (tested target: kind, a local cluster in Docker; free).
+#   pwsh scripts/kind_up.ps1          creates the cluster, builds + loads images, applies this, waits
+#   kubectl apply -k infra/k8s        apply by hand (needs infra/k8s/secrets.env, see secrets.env.example)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mtk
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: multimediatoolkit
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - s3.yaml
+  - mailpit.yaml
+  - backend.yaml
+  - worker.yaml
+  - frontend.yaml
+configMapGenerator:
+  - name: mtk-config
+    literals:
+      - ENVIRONMENT=production
+      - AUTH_MODE=access_key
+      - REDIS_URL=redis://redis:6379/0
+      - QUEUE_NOTIFY_REDIS=true
+      - RESULT_CACHE=true
+      # Shared S3 storage keeps every API/worker pod stateless (any replica can serve any file).
+      # s3.localtest.me is public DNS for 127.0.0.1 (the browser reaches kind's port 4566); CoreDNS in the
+      # cluster rewrites it to the s3 Service (scripts/kind_up.ps1), so presigned URLs work on both sides.
+      - STORAGE_BACKEND=s3
+      - S3_ENDPOINT_URL=http://s3.localtest.me:4566
+      - S3_BUCKET=mtk-media
+      - S3_REGION=us-east-1
+      - S3_KEY_PREFIX=media/
+      - S3_CREATE_BUCKET=true
+      - MODEL_CACHE_DIR=/models
+      - WHISPER_DEFAULT_MODEL=base
+      - FRONTEND_URL=http://localhost:3000
+      - ALLOWED_ORIGINS=http://localhost:3000
+      - COOKIE_SECURE=false
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - SMTP_STARTTLS=false
+      - LOG_FORMAT=json
+      - AI_PROVIDER=none
+secretGenerator:
+  - name: mtk-secrets
+    envs:
+      - secrets.env # git-ignored; created by kind_up.ps1 with random values (keys: see secrets.env.example)
+images:
+  - name: mtk-backend
+    newName: mtk-backend
+    newTag: local
+  - name: mtk-frontend
+    newName: mtk-frontend
+    newTag: local

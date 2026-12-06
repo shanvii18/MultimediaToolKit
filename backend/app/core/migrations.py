@@ -9,10 +9,11 @@ baseline tables but no ``alembic_version`` table. They are brought to the baseli
 import logging
 import os
 import threading
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from app.core.database import Base, engine
 
@@ -32,6 +33,22 @@ _BASELINE_TABLES = (
 )
 _lock = threading.Lock()
 _done = False
+# Arbitrary constant naming the "schema migration" lock (pg_advisory_xact_lock takes a 64-bit key).
+MIGRATION_LOCK_KEY = 7_311_900_431
+
+
+def serialise_across_processes(connection: Any) -> bool:
+    """Make concurrent upgrades from several processes/pods run one after another.
+
+    The thread lock below only covers one process. With several API replicas (Kubernetes, Azure Container Apps)
+    and a worker starting at the same time, each would run ``alembic upgrade`` concurrently. On PostgreSQL a
+    transaction-scoped advisory lock queues them: the first migrates, the others then find nothing to do.
+    SQLite is single-host and locks the whole file, so nothing is needed there. Returns True when a lock was taken.
+    """
+    if connection.dialect.name != "postgresql":
+        return False
+    connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
+    return True
 
 
 def alembic_config() -> Config:
@@ -49,6 +66,7 @@ def upgrade_database(force: bool = False) -> None:
 
         cfg = alembic_config()
         with engine.begin() as connection:
+            serialise_across_processes(connection)  # released when this transaction ends
             cfg.attributes["connection"] = connection
             tables = set(inspect(connection).get_table_names())
             if "alembic_version" not in tables and "jobs" in tables:
