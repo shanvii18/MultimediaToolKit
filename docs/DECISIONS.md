@@ -271,3 +271,12 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Why:** shows a second cloud with real cost guards, without adding a paid dependency (Azure for Students needs no card) or making the default image heavier.
 - **Trade-off:** it cannot be called "deployed" until someone runs it with their subscription; CI compiles the Bicep, and the telemetry tests only cover the off and package-missing paths.
 
+
+---
+
+## Phase 10: Load test
+
+### D45. Locust, real work, click-to-result as a custom metric
+- **What:** Locust users sign up, upload once, and loop over three CPU-light conversions with `Cache-Control: no-cache`. The time from submit to the job finishing is reported as a custom `JOB` request type next to the HTTP requests. `loadtest/summarise.py` turns Locust's CSV into `results/load_test.{json,md}` and refuses to write when wall-clock time is far above the requested duration (a laptop that went to sleep produced a 2.7-hour "request" once).
+- **Why:** Locust is Python (same language as the backend, free, MIT) and scriptable enough for multi-step flows (sign up → upload → submit → poll). Measuring only HTTP latency would hide queueing, which is what users actually feel.
+- **Trade-off:** one laptop runs both the load generator and the server, so absolute numbers are pessimistic. It shows the shape (API stays fast, jobs queue behind one worker) rather than a capacity figure for a real server.

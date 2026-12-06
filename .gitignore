@@ -147,3 +147,4 @@ infra/terraform/.terraform/
 *.tfstate
 *.tfstate.*
 .terraform.lock.hcl.bak
+results/load_*.csv

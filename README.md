@@ -122,6 +122,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
 | Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
 | Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
+| Load test (Locust, 10 users, 2 min, 3 light conversions) | **108 conversions, 0 failed; 1,812 API requests, 0 failed**; job median 7.0–8.2 s under load (one embedded worker, so jobs queue) | `loadtest/locustfile.py` + `loadtest/summarise.py` |
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
 Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
@@ -138,6 +139,22 @@ Result cache, fresh vs cached (median, fakeredis 2.41 TCP server (scripts/dev_re
 | Image → Text (OCR) | 0.541 s | 0.032 s | 17.1× |
 | Text → Image (poster) | 0.68 s | 0.012 s | 58.0× |
 | Audio → Text (Whisper transcribe) | 4.847 s | 0.03 s | 159.1× |
+
+### Load test (Locust)
+```powershell
+pip install -r loadtest/requirements.txt
+# API with a high sign-up limit (every simulated user signs up), then:
+locust -f loadtest/locustfile.py --host http://127.0.0.1:8000 --headless -u 10 -r 2 -t 2m --stop-timeout 60 --csv results/load
+python loadtest/summarise.py --users 10 --duration 2m --workers "1 uvicorn process, embedded worker"
+```
+Each user signs up, uploads a video and an image once, then loops over **Video → Audio (extract)**, **Image → Text
+(OCR)** and **Text → Image (poster)** with `Cache-Control: no-cache` (real work, no cache hits), polling each job
+until done, plus job-list and catalogue page loads. `JOB` rows in [`results/load_test.md`](results/load_test.md)
+measure click → result under load. With one worker those jobs wait in the queue (single-user they take 0.15–0.7 s,
+see the cache table), and that is the point of the test: the API itself stays fast (p95 ≤ 450 ms for every request
+type except sign-up, which is deliberately slow scrypt hashing), and nothing fails. More throughput means more
+worker replicas (`docker compose up --scale worker=3`, or the HPA in [`infra/k8s`](infra/k8s)), not a bigger API.
+The summariser refuses to write results if the run took far longer than requested (e.g. the laptop slept).
 
 ## CI/CD
 GitHub Actions ([`.github/workflows`](.github/workflows)):

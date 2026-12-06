@@ -1,0 +1,2 @@
+# Load testing only (not installed in the app image).
+locust>=2.32,<3.0
