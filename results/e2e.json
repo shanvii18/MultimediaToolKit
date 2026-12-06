@@ -1,0 +1,59 @@
+{
+  "measured_at": "2026-12-06T12:17:30Z",
+  "machine": "Windows_NT 10.0.26300, 12th Gen Intel(R) Core(TM) i5-1235U",
+  "browser": "Chromium (Playwright)",
+  "passed": 6,
+  "total": 6,
+  "tests": [
+    {
+      "title": "sign up, run a conversion, download the result, sign out",
+      "status": "passed",
+      "seconds": 12.9
+    },
+    {
+      "title": "upload an image and extract its text (OCR)",
+      "status": "passed",
+      "seconds": 4.8
+    },
+    {
+      "title": "the session survives a page reload (refresh cookie, in-memory access token)",
+      "status": "passed",
+      "seconds": 2.4
+    },
+    {
+      "title": "forgot password -> emailed link -> new password works, old one does not",
+      "status": "passed",
+      "seconds": 7
+    },
+    {
+      "title": "a normal user cannot open the admin page",
+      "status": "passed",
+      "seconds": 2.8
+    },
+    {
+      "title": "every other page renders for a signed-in user without browser errors",
+      "status": "passed",
+      "seconds": 5.4
+    }
+  ],
+  "routes_total": 13,
+  "routes_visited": [
+    "/",
+    "/account",
+    "/admin",
+    "/convert",
+    "/convert/:id",
+    "/forgot-password",
+    "/jobs",
+    "/login",
+    "/modules",
+    "/modules/:slug",
+    "/projects",
+    "/reset-password",
+    "/workspace"
+  ],
+  "routes_not_visited": [],
+  "app_js_files": 12,
+  "app_js_bytes": 161079,
+  "app_js_executed_pct": 49.6
+}

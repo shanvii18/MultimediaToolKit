@@ -122,6 +122,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
 | Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
 | Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
+| Browser e2e (Playwright, Chromium) | **6/6** pass; **13/13** pages opened; 49.6% of the opened pages' own JS executed | `frontend/e2e` + `scripts/e2e_summary.mjs` |
 | Load test (Locust, 10 users, 2 min, 3 light conversions) | **108 conversions, 0 failed; 1,812 API requests, 0 failed**; job median 7.0–8.2 s under load (one embedded worker, so jobs queue) | `loadtest/locustfile.py` + `loadtest/summarise.py` |
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 

@@ -280,3 +280,12 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **What:** Locust users sign up, upload once, and loop over three CPU-light conversions with `Cache-Control: no-cache`. The time from submit to the job finishing is reported as a custom `JOB` request type next to the HTTP requests. `loadtest/summarise.py` turns Locust's CSV into `results/load_test.{json,md}` and refuses to write when wall-clock time is far above the requested duration (a laptop that went to sleep produced a 2.7-hour "request" once).
 - **Why:** Locust is Python (same language as the backend, free, MIT) and scriptable enough for multi-step flows (sign up → upload → submit → poll). Measuring only HTTP latency would hide queueing, which is what users actually feel.
 - **Trade-off:** one laptop runs both the load generator and the server, so absolute numbers are pessimistic. It shows the shape (API stays fast, jobs queue behind one worker) rather than a capacity figure for a real server.
+
+---
+
+## Phase 11: Browser end-to-end tests
+
+### D46. Playwright against the real stack, with an in-repo SMTP sink
+- **What:** Playwright starts three servers: the FastAPI app (fresh SQLite per run, embedded worker), the production Next.js build (so the `/api` proxy and the httpOnly refresh cookie behave as deployed) and `e2e/smtp-sink.mjs`, about 70 lines of Node that accepts SMTP and exposes the inbox over HTTP. The tests read the password-reset link from it.
+- **Why:** mocks would miss what usually breaks: the proxy, cookies, CSRF header, the worker finishing a job, the email link. Mailpit would need Docker, which neither this laptop nor every CI runner has running; the sink needs nothing but Node.
+- **Trade-off:** slower than component tests (about 50 s) and only Chromium. Coverage is reported as pages opened plus V8 byte coverage of the app's own page bundles, not source-mapped line coverage. It is an honest signal of what the browser actually ran, but not comparable to the backend's line coverage.

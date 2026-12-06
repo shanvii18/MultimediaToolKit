@@ -1,0 +1,97 @@
+import path from "node:path";
+import { expect, lastEmailTo, signIn, signUp, test, uniqueEmail } from "./fixtures";
+
+const PASSWORD = "e2e-pass-4471";
+const DEMO = path.resolve(__dirname, "..", "..", "demo-files");
+
+test("sign up, run a conversion, download the result, sign out", async ({ page }) => {
+  await signUp(page, uniqueEmail("convert"), PASSWORD);
+
+  await page.goto("/convert/text_to_image");
+  await page.getByRole("button", { name: /Typography poster/ }).click();
+  await page.getByPlaceholder("Type or paste text…").fill("Playwright end-to-end test");
+  await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+  await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.(png|jpg|jpeg|webp)$/);
+  expect((await download.createReadStream()).readableLength >= 0).toBeTruthy();
+
+  await page.getByTitle("Sign out").click();
+  await expect(page).toHaveURL(/\/login$/);
+  // The refresh cookie was revoked: a reload does not sign us back in.
+  await page.goto("/account");
+  await expect(page.getByText(/Signed in as/)).toHaveCount(0);
+  await expect(page.getByTitle("Sign out")).toHaveCount(0);
+});
+
+test("upload an image and extract its text (OCR)", async ({ page }) => {
+  await signUp(page, uniqueEmail("ocr"), PASSWORD);
+  await page.goto("/convert/image_to_text");
+  await page.locator('input[type="file"]').setInputFiles(path.join(DEMO, "sign.png"));
+  await expect(page.getByAltText("Input preview")).toBeVisible();
+  await page.getByRole("button", { name: /^Run Image → Text/ }).click();
+  await expect(page.getByText(/Done\. \d+ file\(s\) produced\./)).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator("pre").first()).not.toBeEmpty();
+});
+
+test("the session survives a page reload (refresh cookie, in-memory access token)", async ({ page }) => {
+  const email = uniqueEmail("reload");
+  await signUp(page, email, PASSWORD);
+  await page.reload();
+  await expect(page.getByTitle(email)).toBeVisible();
+});
+
+test("forgot password -> emailed link -> new password works, old one does not", async ({ page }) => {
+  const email = uniqueEmail("reset");
+  const newPassword = "e2e-new-pass-9902";
+  await signUp(page, email, PASSWORD);
+  await page.getByTitle("Sign out").click();
+
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.locator(".text-emerald-300")).toBeVisible();
+
+  const mail = (await lastEmailTo(email)).replace(/=\r?\n/g, "").replace(/=3D/g, "=");
+  const link = mail.match(/https?:\/\/\S+\/reset-password\?token=[\w-]+/)?.[0];
+  expect(link, "reset link in the email").toBeTruthy();
+  await page.goto(link!.replace(/^https?:\/\/[^/]+/, ""));
+  await page.getByPlaceholder("New password (at least 8 characters)").fill(newPassword);
+  await page.getByPlaceholder("Repeat the new password").fill(newPassword);
+  await page.locator("form").getByRole("button").click();
+  await expect(page.getByText("Your password was changed.")).toBeVisible();
+
+  await signIn(page, email, PASSWORD);
+  await expect(page.locator(".text-rose-300")).toBeVisible();
+  await signIn(page, email, newPassword);
+  await expect(page).toHaveURL(/\/convert$/);
+});
+
+test("a normal user cannot open the admin page", async ({ page }) => {
+  await signUp(page, uniqueEmail("admin"), PASSWORD);
+  await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(page.locator(".text-rose-300")).toBeVisible(); // the API answered 403
+  await expect(page.getByText("Active sessions")).toHaveCount(0);
+});
+
+test("every other page renders for a signed-in user without browser errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(`${page.url()}: ${err.message}`));
+  await signUp(page, uniqueEmail("pages"), PASSWORD);
+  const pages: [string, RegExp][] = [
+    ["/", /./],
+    ["/jobs", /Conversion History/],
+    ["/modules", /Modules Directory/],
+    ["/modules/image-converter", /./],
+    ["/projects", /./],
+    ["/workspace", /Creation Studio/],
+  ];
+  for (const [url, heading] of pages) {
+    await page.goto(url);
+    await expect(page.locator("h1").first(), url).toHaveText(heading);
+    await expect(page.getByText("Module Not Found")).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
