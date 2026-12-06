@@ -124,7 +124,9 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
 Not run by the benchmark: 14 AI modes need a free provider key (`GEMINI_API_KEY` or Cloudflare; see below) and
-5 are marked *coming soon* because they need a GPU video model that no free hosted API offers. Full table:
+5 are marked *coming soon* because they need a GPU video model that no free hosted API offers. Those 5 can be run
+offline on a free Kaggle GPU with [`notebooks/gpu_modes_kaggle.ipynb`](notebooks/gpu_modes_kaggle.ipynb)
+(Wan 2.1, LTX-Video, SD-Turbo, FILM); `scripts/import_gpu_samples.py` turns its output into `results/gpu_samples.md`. Full table:
 [`results/conversions.md`](results/conversions.md).
 
 Result cache, fresh vs cached (median, fakeredis 2.41 TCP server (scripts/dev_redis.py) on the same laptop):
