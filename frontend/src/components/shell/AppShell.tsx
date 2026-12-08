@@ -22,6 +22,8 @@ import {
   LogIn,
   LogOut,
   KeyRound,
+  ShieldCheck,
+  UserCog,
 } from "lucide-react";
 import { ApiClient, API_BASE, BackendStatus, Me, getBackendStatus } from "@/services/apiClient";
 
@@ -117,6 +119,7 @@ export function AppShell({ children }: AppShellProps) {
     { label: "Modules Directory", href: "/modules", icon: Grid },
     { label: "Projects & Media Library", href: "/projects", icon: FolderKanban },
     { label: "Conversion History", href: "/jobs", icon: Activity },
+    ...(me?.role === "admin" ? [{ label: "Admin", href: "/admin", icon: ShieldCheck }] : []),
   ];
 
   const isDevUser = me?.auth_mode === "dev_open" && me.email.endsWith("@localhost");
@@ -251,6 +254,11 @@ export function AppShell({ children }: AppShellProps) {
                   {isDevUser ? "Local developer" : me.email}
                 </span>
                 {!isDevUser && (
+                  <Link href="/account" className="p-1.5 rounded-lg text-slate-400 hover:text-white" title="Account and security">
+                    <UserCog className="h-4 w-4" />
+                  </Link>
+                )}
+                {!isDevUser && (
                   <button onClick={signOut} className="p-1.5 rounded-lg text-slate-400 hover:text-white" title="Sign out">
                     <LogOut className="h-4 w-4" />
                   </button>
@@ -265,7 +273,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        {needsSignIn && pathname !== "/login" && (
+        {needsSignIn && !["/login", "/forgot-password", "/reset-password"].includes(pathname) && (
           <div className="px-4 sm:px-6 py-3 bg-amber-950/40 border-b border-amber-800/50 text-amber-300 text-sm flex flex-wrap items-center gap-3">
             <KeyRound className="h-4 w-4 shrink-0" />
             <span>Sign in or create a free account to convert files and see your history.</span>

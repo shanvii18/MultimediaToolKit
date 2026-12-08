@@ -1,7 +1,7 @@
-import os
 import logging
+import os
 import secrets
-from typing import List, Optional
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -12,6 +12,8 @@ AUTH_MODE_DEV_OPEN = "dev_open"
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "MultimediaToolKit API"
+    # Shown in /, /health/ready and the OpenAPI docs. CI/CD sets it to the git commit (GIT_SHA build arg).
+    APP_VERSION: str = "1.1.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     PORT: int = 8000
@@ -34,22 +36,49 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # File storage root directory
-    STORAGE_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "storage")
+    STORAGE_DIR: str = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "storage"
+    )
     MAX_UPLOAD_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB default cap
 
     # ---- Access control (invite-only access keys) ----
     # "access_key": every request needs a valid personal access key.
     # "dev_open":   keyless requests act as a single local developer user (development only).
     # Unset -> "dev_open" when ENVIRONMENT=development, otherwise "access_key".
-    AUTH_MODE: Optional[str] = None
+    AUTH_MODE: str | None = None
     # Secret for signing short-lived download URLs. Required outside development.
     SIGNING_SECRET: str = ""
     DOWNLOAD_URL_TTL_SECONDS: int = 3600
     # Public sign-up / sign-in abuse limits (per client IP / per email, in-memory)
     SIGNUP_RATE_LIMIT_PER_HOUR: int = 10
     LOGIN_RATE_LIMIT_PER_15_MIN: int = 10
-    # Used only to print invite links from the CLI.
+    # Public site URL: invite links (CLI) and password-reset links in emails.
     FRONTEND_URL: str = "http://localhost:3000"
+
+    # ---- Sign-in sessions (Phase 6) ----
+    # Short-lived JWT access token (HS256) sent as a Bearer header; kept only in browser memory.
+    # Signed with JWT_SECRET, or SIGNING_SECRET when JWT_SECRET is empty.
+    JWT_SECRET: str = ""
+    ACCESS_TOKEN_TTL_SECONDS: int = 900  # 15 min
+    # Long-lived refresh token in an httpOnly cookie; rotated on every use (one-time tokens).
+    REFRESH_TOKEN_TTL_DAYS: int = 30
+    # Two browser tabs refreshing at the same moment both present the same token; a reuse within this
+    # window is answered with 401 (the tab retries with the new cookie) instead of being treated as theft.
+    REFRESH_REUSE_GRACE_SECONDS: int = 10
+    # Cookie flags. COOKIE_SECURE unset -> Secure everywhere except ENVIRONMENT=development (plain http).
+    COOKIE_SECURE: bool | None = None
+    COOKIE_SAMESITE: str = "lax"  # lax | strict | none (none needs Secure)
+    # Password reset by email
+    PASSWORD_RESET_TTL_MINUTES: int = 30
+    PASSWORD_RESET_RATE_LIMIT_PER_HOUR: int = 5
+    # Outgoing email (generic SMTP: Mailpit in development, e.g. Brevo's free SMTP relay in production).
+    # Empty SMTP_HOST -> emails are not sent; in development the reset link is logged instead.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_STARTTLS: bool = True
+    SMTP_FROM: str = "MultimediaToolKit <no-reply@localhost>"
 
     # ---- Job processing ----
     # Run the job worker loop inside the API process (single-service deployments such as Render Free).
@@ -67,8 +96,11 @@ class Settings(BaseSettings):
     # the number the platform's OOM killer uses) and stops the job when it gets within this margin of
     # the container limit. Summed process RSS double-counts shared libraries and stopped jobs that fit.
     JOB_CONTAINER_MARGIN_MB: int = 40
-    JOB_START_METHOD: str = "spawn"                # "fork" on Linux shares loaded libraries (saves ~80 MB/job)
-    JOB_CONTAINER_LIMIT_MB: int = 0                 # 0 = read the limit from the cgroup (memory.max)
+    JOB_START_METHOD: str = "spawn"
+    # Small servers (Render Free = 0.1 CPU, where 1 CPU-second takes ~10 s): x264 ultrafast, videos at 75%
+    # size / 20 fps, fast PNG compression. Output stays sharp enough for the web; jobs finish several x faster.
+    FAST_MEDIA: bool = False  # "fork" on Linux shares loaded libraries (saves ~80 MB/job)
+    JOB_CONTAINER_LIMIT_MB: int = 0  # 0 = read the limit from the cgroup (memory.max)
 
     # ---- FFmpeg ----
     FFMPEG_TIMEOUT_SECONDS: int = 600
@@ -81,28 +113,44 @@ class Settings(BaseSettings):
     # "s3": any S3-compatible bucket (Backblaze B2, Cloudflare R2, MinIO, AWS S3...).
     STORAGE_BACKEND: str = "local"
     S3_BUCKET: str = ""
-    S3_ENDPOINT_URL: str = ""          # e.g. https://s3.us-west-004.backblazeb2.com
+    S3_ENDPOINT_URL: str = ""  # e.g. https://s3.us-west-004.backblazeb2.com
     S3_REGION: str = "auto"
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
     S3_KEY_PREFIX: str = "mtk/"
     S3_PRESIGN_TTL_SECONDS: int = 900
+    # Create the bucket at start-up when it does not exist (LocalStack / moto in development only;
+    # real buckets are created by Terraform or by hand).
+    S3_CREATE_BUCKET: bool = False
+    # Development only: if the S3 endpoint is unreachable at start-up, use local disk instead of failing
+    # every upload (like ALLOW_SQLITE_FALLBACK). Ignored outside ENVIRONMENT=development.
+    STORAGE_FALLBACK_LOCAL: bool = False
+    # Phase 8: S3 ObjectCreated -> SQS -> thumbnail Lambda (or `python -m app.worker.thumbnails`).
+    # Only the consumer needs the queue URL; the API just looks for thumbnails/<name>.jpg in the bucket.
+    THUMBNAIL_QUEUE_URL: str = ""
+    THUMBNAIL_PREFIX: str = "thumbnails/"
+
+    # Optional: Azure Application Insights tracing (app/core/telemetry.py, Azure Container Apps deployment)
+    APPLICATIONINSIGHTS_CONNECTION_STRING: str = ""
+    OTEL_SERVICE_NAME: str = "mtk-backend"
     # Scratch space for jobs (downloaded inputs, intermediates). Cleaned after each job.
     WORK_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "work")
 
     # ---- CPU AI engines ----
     # Model weights/caches. Point this at a large drive (e.g. D:/MultimediaToolKit/models).
-    MODEL_CACHE_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models")
+    MODEL_CACHE_DIR: str = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models"
+    )
     # Download missing models on first use. Set false on servers that must stay offline.
     AUTO_DOWNLOAD_MODELS: bool = True
-    WHISPER_DEFAULT_MODEL: str = "base"           # tiny | base | small
+    WHISPER_DEFAULT_MODEL: str = "base"  # tiny | base | small
     WHISPER_COMPUTE_TYPE: str = "int8"
-    WHISPER_CPU_THREADS: int = 0                  # 0 = library default
+    WHISPER_CPU_THREADS: int = 0  # 0 = library default
     KOKORO_MODEL_FILE: str = "kokoro-v1.0.int8.onnx"
     KOKORO_VOICES_FILE: str = "voices-v1.0.bin"
     KOKORO_RELEASE_URL: str = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
-    TTS_CPU_THREADS: int = 0                       # 0 = ONNX Runtime default; 1-2 on 512 MB servers
-    TESSERACT_CMD: str = ""                        # auto-detected when empty
+    TTS_CPU_THREADS: int = 0  # 0 = ONNX Runtime default; 1-2 on 512 MB servers
+    TESSERACT_CMD: str = ""  # auto-detected when empty
     # false = release Whisper/Kokoro from RAM after every job (slower next job, lower idle memory)
     KEEP_MODELS_LOADED: bool = True
     OCR_TIMEOUT_SECONDS: int = 120
@@ -122,8 +170,15 @@ class Settings(BaseSettings):
     # Speech on Cloudflare's GPUs when AI_PROVIDER=cloudflare (Render Free has 0.1 CPU: local Kokoro takes
     # ~25 s for one sentence). Local Kokoro / faster-whisper remain the automatic fallback.
     CLOUD_SPEECH: bool = True
+    # Google AI Studio (Gemini API) free tier: image description + text-to-speech. Tried before
+    # Cloudflare so Cloudflare's small daily allowance is left for image generation. Image generation
+    # ("Nano Banana") has no free quota on this API (429 on the first request), so it is not used.
+    GEMINI_API_KEY: str = ""
+    GEMINI_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/models"
+    GEMINI_VISION_MODEL: str = "gemini-flash-lite-latest"
+    GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"
     CLOUDFLARE_TTS_MODEL: str = "@cf/deepgram/aura-2-en"
-    CLOUDFLARE_TTS_FALLBACK_MODEL: str = "@cf/myshell-ai/melotts"   # deprecated by Cloudflare on 2026-11-20
+    CLOUDFLARE_TTS_FALLBACK_MODEL: str = "@cf/myshell-ai/melotts"  # deprecated by Cloudflare on 2026-11-20
     CLOUDFLARE_ASR_MODEL: str = "@cf/openai/whisper-large-v3-turbo"
     CLOUD_ASR_MAX_BYTES: int = 20_000_000
     # After a provider failure (5xx / 429 / network) AI modes show "temporarily unavailable" this long.
@@ -133,30 +188,77 @@ class Settings(BaseSettings):
     HF_IMAGE_MODEL: str = "black-forest-labs/FLUX.1-schnell"
     HF_CAPTION_MODEL: str = "Salesforce/blip-image-captioning-large"
 
+    # ---- Observability ----
+    LOG_FORMAT: str = ""  # "json" | "text"; empty = json outside development, text in development
+    LOG_LEVEL: str = "INFO"
+    # When set, GET /metrics requires "Authorization: Bearer <METRICS_TOKEN>" (keep metrics private in production).
+    METRICS_TOKEN: str = ""
+    # Standalone worker (python -m app.worker): serve its own Prometheus metrics on this port (0 = off).
+    WORKER_METRICS_PORT: int = 0
+
     # ---- Optional Redis wake-up queue (the database remains the source of truth) ----
     QUEUE_NOTIFY_REDIS: bool = False
+    # Result cache (Redis, REDIS_URL): an identical request (same user, conversion, options and input
+    # file contents) reuses the earlier result instantly. Off unless Redis is deployed.
+    RESULT_CACHE: bool = False
+    RESULT_CACHE_TTL_SECONDS: int = 86400
 
     # ---- Input limits (protect a small CPU server) ----
     MAX_TEXT_CHARS: int = 5000
-    MAX_VIDEO_SCENES: int = 10                     # text-to-video scenes (one per sentence); 6 on 512 MB servers
-    MAX_TRANSCRIBE_SECONDS: int = 1800             # 30 minutes of audio/video
+    MAX_VIDEO_SCENES: int = 10  # text-to-video scenes (one per sentence); 6 on 512 MB servers
+    MAX_TRANSCRIBE_SECONDS: int = 1800  # 30 minutes of audio/video
     MAX_IMAGE_PIXELS: int = 40_000_000
 
     # Whitelist of supported media and document extensions
     ALLOWED_EXTENSIONS: set = {
         # Video
-        ".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v",
+        ".mp4",
+        ".mov",
+        ".avi",
+        ".mkv",
+        ".webm",
+        ".flv",
+        ".wmv",
+        ".m4v",
         # Audio
-        ".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a", ".wma",
+        ".mp3",
+        ".wav",
+        ".aac",
+        ".flac",
+        ".ogg",
+        ".m4a",
+        ".wma",
         # Images
-        ".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".svg",
+        ".bmp",
+        ".gif",
         # Documents & Captions
-        ".pdf", ".docx", ".txt", ".json", ".srt", ".vtt"
+        ".pdf",
+        ".docx",
+        ".txt",
+        ".json",
+        ".srt",
+        ".vtt",
     }
 
     @property
     def is_development(self) -> bool:
         return self.ENVIRONMENT.strip().lower() == "development"
+
+    @property
+    def result_cache_enabled(self) -> bool:
+        return self.RESULT_CACHE and self.RESULT_CACHE_TTL_SECONDS > 0
+
+    @property
+    def effective_log_format(self) -> str:
+        fmt = self.LOG_FORMAT.strip().lower()
+        if fmt in ("json", "text"):
+            return fmt
+        return "text" if self.is_development else "json"
 
     @property
     def effective_auth_mode(self) -> str:
@@ -165,22 +267,25 @@ class Settings(BaseSettings):
         return AUTH_MODE_DEV_OPEN if self.is_development else AUTH_MODE_ACCESS_KEY
 
     @property
-    def cors_origins(self) -> List[str]:
+    def cookie_secure(self) -> bool:
+        return (not self.is_development) if self.COOKIE_SECURE is None else self.COOKIE_SECURE
+
+    @property
+    def jwt_secret(self) -> str:
+        return self.JWT_SECRET or self.SIGNING_SECRET
+
+    @property
+    def cors_origins(self) -> list[str]:
         if self.ALLOWED_ORIGINS.strip() == "*":
             return ["*"]
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=True,
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=True, extra="ignore")
 
 
-def validate_settings(s: Settings) -> List[str]:
+def validate_settings(s: Settings) -> list[str]:
     """Return a list of fatal configuration errors (empty list = OK)."""
-    errors: List[str] = []
+    errors: list[str] = []
     mode = s.effective_auth_mode
     if mode not in (AUTH_MODE_ACCESS_KEY, AUTH_MODE_DEV_OPEN):
         errors.append(f"AUTH_MODE must be '{AUTH_MODE_ACCESS_KEY}' or '{AUTH_MODE_DEV_OPEN}', got '{mode}'.")
@@ -189,6 +294,15 @@ def validate_settings(s: Settings) -> List[str]:
             errors.append("AUTH_MODE=dev_open is only allowed when ENVIRONMENT=development.")
         if not s.SIGNING_SECRET or len(s.SIGNING_SECRET) < 32:
             errors.append("SIGNING_SECRET (at least 32 characters) is required outside development.")
+        if s.JWT_SECRET and len(s.JWT_SECRET) < 32:
+            errors.append("JWT_SECRET must be at least 32 characters (or leave it empty to use SIGNING_SECRET).")
+    samesite = s.COOKIE_SAMESITE.strip().lower()
+    if samesite not in ("lax", "strict", "none"):
+        errors.append(f"COOKIE_SAMESITE must be lax, strict or none, got '{s.COOKIE_SAMESITE}'.")
+    elif samesite == "none" and not s.cookie_secure:
+        errors.append("COOKIE_SAMESITE=none requires Secure cookies (COOKIE_SECURE=true, served over https).")
+    if s.ACCESS_TOKEN_TTL_SECONDS < 60 or s.REFRESH_TOKEN_TTL_DAYS < 1:
+        errors.append("ACCESS_TOKEN_TTL_SECONDS must be >= 60 and REFRESH_TOKEN_TTL_DAYS >= 1.")
     backend = s.STORAGE_BACKEND.strip().lower()
     if backend not in ("local", "s3"):
         errors.append(f"STORAGE_BACKEND must be 'local' or 's3', got '{s.STORAGE_BACKEND}'.")
@@ -199,14 +313,18 @@ def validate_settings(s: Settings) -> List[str]:
     return errors
 
 
-def storage_warnings(s: Settings) -> List[str]:
-    warnings: List[str] = []
+# Directories that are wiped on restart on most hosts (only compared against, never written to).
+EPHEMERAL_DIRS = ("/tmp", "/var/tmp")  # noqa: S108
+
+
+def storage_warnings(s: Settings) -> list[str]:
+    warnings: list[str] = []
     raw = s.STORAGE_DIR.replace("\\", "/")
     is_local = s.STORAGE_BACKEND.strip().lower() == "local"
-    if is_local and not s.is_development and (raw.startswith("/tmp") or raw.startswith("/var/tmp")):
+    if is_local and not s.is_development and raw.startswith(EPHEMERAL_DIRS):
         warnings.append(
             f"STORAGE_DIR={s.STORAGE_DIR} is ephemeral: uploaded and generated files are lost on every "
-            "restart/redeploy. Downloads of lost files return 410 Gone. See PROJECT_STATUS.md storage plan."
+            "restart/redeploy. Downloads of lost files return 410 Gone. Set STORAGE_BACKEND=s3 for durable files (see README)."
         )
     return warnings
 
@@ -214,8 +332,15 @@ def storage_warnings(s: Settings) -> List[str]:
 settings = Settings()
 
 # Empty values (e.g. "STORAGE_DIR=" copied from .env.example) mean "use the default".
-for _name in ("STORAGE_DIR", "WORK_DIR", "MODEL_CACHE_DIR", "WHISPER_DEFAULT_MODEL", "AI_PROVIDER",
-              "STORAGE_BACKEND", "ENVIRONMENT"):
+for _name in (
+    "STORAGE_DIR",
+    "WORK_DIR",
+    "MODEL_CACHE_DIR",
+    "WHISPER_DEFAULT_MODEL",
+    "AI_PROVIDER",
+    "STORAGE_BACKEND",
+    "ENVIRONMENT",
+):
     if not str(getattr(settings, _name) or "").strip():
         setattr(settings, _name, Settings.model_fields[_name].default)
 

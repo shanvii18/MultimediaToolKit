@@ -5,13 +5,21 @@ The `tesseract` binary must be installed on the host (Docker: `apt install tesse
 Windows: UB-Mannheim build). If it is missing, OCR features report themselves as
 unavailable instead of failing mysteriously.
 """
+
+from __future__ import annotations
+
 import logging
 import os
 import shutil
 from dataclasses import dataclass
-from typing import List, Optional
+from types import ModuleType
+from typing import TYPE_CHECKING
 
 from app.core.config import settings
+
+if TYPE_CHECKING:
+    from PIL import Image
+
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +31,20 @@ OCR_LAYOUTS = {
 }
 
 OCR_LANGUAGE_NAMES = {
-    "eng": "English", "hin": "Hindi", "spa": "Spanish", "fra": "French", "deu": "German",
-    "ita": "Italian", "por": "Portuguese", "rus": "Russian", "jpn": "Japanese", "kor": "Korean",
-    "chi_sim": "Chinese (Simplified)", "ara": "Arabic", "ben": "Bengali", "tam": "Tamil",
+    "eng": "English",
+    "hin": "Hindi",
+    "spa": "Spanish",
+    "fra": "French",
+    "deu": "German",
+    "ita": "Italian",
+    "por": "Portuguese",
+    "rus": "Russian",
+    "jpn": "Japanese",
+    "kor": "Korean",
+    "chi_sim": "Chinese (Simplified)",
+    "ara": "Arabic",
+    "ben": "Bengali",
+    "tam": "Tamil",
 }
 
 _WINDOWS_CANDIDATES = (
@@ -40,7 +59,7 @@ _WINDOWS_CANDIDATES = (
 class OcrResult:
     text: str
     word_count: int
-    mean_confidence: Optional[float]
+    mean_confidence: float | None
     language: str
     layout: str
 
@@ -48,11 +67,11 @@ class OcrResult:
 class TesseractAdapter:
     engine_name = "tesseract"
 
-    def __init__(self):
-        self._cmd: Optional[str] = None
-        self._langs: Optional[List[str]] = None
+    def __init__(self) -> None:
+        self._cmd: str | None = None
+        self._langs: list[str] | None = None
 
-    def find_cmd(self) -> Optional[str]:
+    def find_cmd(self) -> str | None:
         if self._cmd and os.path.isfile(self._cmd):
             return self._cmd
         candidates = [settings.TESSERACT_CMD] if settings.TESSERACT_CMD else []
@@ -67,7 +86,7 @@ class TesseractAdapter:
                 return cand
         return None
 
-    def availability(self) -> Optional[str]:
+    def availability(self) -> str | None:
         try:
             import pytesseract  # noqa: F401
         except ImportError:
@@ -76,7 +95,7 @@ class TesseractAdapter:
             return "Tesseract OCR is not installed on this server."
         return None
 
-    def _pytesseract(self):
+    def _pytesseract(self) -> ModuleType:
         import pytesseract
 
         cmd = self.find_cmd()
@@ -85,7 +104,7 @@ class TesseractAdapter:
         pytesseract.pytesseract.tesseract_cmd = cmd
         return pytesseract
 
-    def languages(self) -> List[str]:
+    def languages(self) -> list[str]:
         if self._langs is None:
             try:
                 self._langs = sorted(self._pytesseract().get_languages(config=""))
@@ -94,7 +113,7 @@ class TesseractAdapter:
         return self._langs
 
     @staticmethod
-    def prepare(image):
+    def prepare(image: Image.Image) -> Image.Image:
         """Normalise an image for OCR: orientation, grayscale, upscale small inputs."""
         from PIL import Image, ImageOps
 
@@ -107,20 +126,21 @@ class TesseractAdapter:
         img = img.convert("L")
         if img.width < 1000:
             factor = 2 if img.width >= 500 else 3
-            img = img.resize((img.width * factor, img.height * factor), Image.LANCZOS)
+            img = img.resize((img.width * factor, img.height * factor), Image.Resampling.LANCZOS)
         return img
 
-    def ocr(self, image, language: str = "eng", layout: str = "auto") -> OcrResult:
+    def ocr(self, image: Image.Image, language: str = "eng", layout: str = "auto") -> OcrResult:
         pyt = self._pytesseract()
         psm = OCR_LAYOUTS.get(layout, OCR_LAYOUTS["auto"])[0]
         config = f"--oem 1 --psm {psm}"
         img = self.prepare(image)
         text = pyt.image_to_string(img, lang=language, config=config, timeout=settings.OCR_TIMEOUT_SECONDS)
-        data = pyt.image_to_data(img, lang=language, config=config, timeout=settings.OCR_TIMEOUT_SECONDS,
-                                 output_type=pyt.Output.DICT)
+        data = pyt.image_to_data(
+            img, lang=language, config=config, timeout=settings.OCR_TIMEOUT_SECONDS, output_type=pyt.Output.DICT
+        )
         confs = []
         words = 0
-        for word, conf in zip(data.get("text", []), data.get("conf", [])):
+        for word, conf in zip(data.get("text", []), data.get("conf", []), strict=False):
             try:
                 c = float(conf)
             except (TypeError, ValueError):

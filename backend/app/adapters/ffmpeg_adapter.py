@@ -1,10 +1,10 @@
-import os
 import json
-import subprocess
-import shutil
 import logging
+import os
+import shutil
+import subprocess
+import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 from app.core.config import settings
 
@@ -24,11 +24,11 @@ class AudioFormatSpec:
     extension: str
     codec: str
     mime_type: str
-    codec_args: List[str] = field(default_factory=list)
+    codec_args: list[str] = field(default_factory=list)
 
 
 # Each output format is re-encoded with a codec that is valid for its container.
-AUDIO_FORMATS: Dict[str, AudioFormatSpec] = {
+AUDIO_FORMATS: dict[str, AudioFormatSpec] = {
     "mp3": AudioFormatSpec(".mp3", "libmp3lame", "audio/mpeg", ["-q:a", "2"]),
     "wav": AudioFormatSpec(".wav", "pcm_s16le", "audio/wav"),
     "m4a": AudioFormatSpec(".m4a", "aac", "audio/mp4", ["-b:a", "192k"]),
@@ -39,15 +39,15 @@ AUDIO_FORMATS: Dict[str, AudioFormatSpec] = {
 
 @dataclass(frozen=True)
 class MediaInfo:
-    duration: Optional[float]
+    duration: float | None
     has_audio: bool
     has_video: bool
-    width: Optional[int] = None
-    height: Optional[int] = None
+    width: int | None = None
+    height: int | None = None
     format_name: str = ""
 
 
-def threading_args(args: List[str], output_path: Optional[str] = None) -> List[str]:
+def threading_args(args: list[str], output_path: str | None = None) -> list[str]:
     """Apply FFMPEG_THREADS: cap filter-graph threads (global) and encoder threads (output option)."""
     n = settings.FFMPEG_THREADS
     if n <= 0:
@@ -58,7 +58,7 @@ def threading_args(args: List[str], output_path: Optional[str] = None) -> List[s
     return out
 
 
-def _remove_quietly(path: Optional[str]) -> None:
+def _remove_quietly(path: str | None) -> None:
     if path and os.path.exists(path):
         try:
             os.remove(path)
@@ -67,10 +67,10 @@ def _remove_quietly(path: Optional[str]) -> None:
 
 
 class FFmpegAdapter:
-    def __init__(self):
-        self._cached_ffmpeg_cmd: Optional[str] = None
+    def __init__(self) -> None:
+        self._cached_ffmpeg_cmd: str | None = None
 
-    def get_ffmpeg_cmd(self) -> Optional[str]:
+    def get_ffmpeg_cmd(self) -> str | None:
         """
         Dynamically finds the ffmpeg executable on PATH, Windows Registry paths, or standard locations.
         """
@@ -84,12 +84,17 @@ class FFmpegAdapter:
             return found
 
         # 2. Windows registry PATH lookup (handles winget installations before full OS restart)
-        if os.name == "nt":
+        if sys.platform == "win32":  # (not os.name: mypy only narrows sys.platform, so CI on Linux type-checks)
             try:
                 import winreg
+
                 for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
                     try:
-                        subkey = r"Environment" if root == winreg.HKEY_CURRENT_USER else r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+                        subkey = (
+                            r"Environment"
+                            if root == winreg.HKEY_CURRENT_USER
+                            else r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+                        )
                         with winreg.OpenKey(root, subkey) as key:
                             path_val = winreg.QueryValueEx(key, "Path")[0]
                             for p in path_val.split(";"):
@@ -97,9 +102,9 @@ class FFmpegAdapter:
                                 if os.path.isfile(cand):
                                     self._cached_ffmpeg_cmd = cand
                                     return cand
-                    except Exception:
+                    except Exception:  # noqa: S112 - unreadable registry entry: try the next one
                         continue
-            except Exception:
+            except Exception:  # noqa: S110 - registry lookup is a best-effort fallback
                 pass
 
             # 3. Known WinGet package path check
@@ -120,7 +125,7 @@ class FFmpegAdapter:
             return False
         try:
             # generous timeout: on a busy 0.1-CPU server even `-version` can take several seconds
-            res = subprocess.run([cmd, "-version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+            res = subprocess.run([cmd, "-version"], capture_output=True, timeout=30)
             return res.returncode == 0
         except Exception:
             return False
@@ -134,21 +139,21 @@ class FFmpegAdapter:
             )
         return AUDIO_FORMATS[fmt]
 
-    def _run(self, cmd: List[str], output_path: Optional[str], timeout_seconds: Optional[int]) -> subprocess.CompletedProcess:
+    def _run(self, cmd: list[str], output_path: str | None, timeout_seconds: int | None) -> subprocess.CompletedProcess:
         """Run FFmpeg with a hard timeout; on timeout the process is killed and partial output removed."""
         timeout = timeout_seconds if timeout_seconds is not None else settings.FFMPEG_TIMEOUT_SECONDS
         try:
-            return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
             _remove_quietly(output_path)
-            raise FFmpegTimeoutError(f"FFmpeg exceeded the {timeout}s processing time limit and was stopped.")
+            raise FFmpegTimeoutError(f"FFmpeg exceeded the {timeout}s processing time limit and was stopped.") from exc
 
     def extract_audio(
         self,
         input_video_path: str,
         output_audio_path: str,
         audio_format: str = "mp3",
-        timeout_seconds: Optional[int] = None,
+        timeout_seconds: int | None = None,
     ) -> bool:
         """
         Extracts the audio track from a video using ffmpeg, re-encoding with the codec that
@@ -168,19 +173,20 @@ class FFmpegAdapter:
             raise FileNotFoundError(f"Input file not found: {input_video_path}")
 
         if os.path.splitext(output_audio_path)[1].lower() != spec.extension:
-            raise ValueError(
-                f"Output path extension must be '{spec.extension}' for format '{audio_format}'."
-            )
+            raise ValueError(f"Output path extension must be '{spec.extension}' for format '{audio_format}'.")
 
         os.makedirs(os.path.dirname(os.path.abspath(output_audio_path)), exist_ok=True)
 
         cmd = [
             ffmpeg_bin,
             "-y",  # overwrite output
-            "-i", input_video_path,
+            "-i",
+            input_video_path,
             "-vn",  # disable video stream
-            "-map", "0:a:0",  # first audio stream (clear error if none)
-            "-c:a", spec.codec,
+            "-map",
+            "0:a:0",  # first audio stream (clear error if none)
+            "-c:a",
+            spec.codec,
             *spec.codec_args,
             output_audio_path,
         ]
@@ -193,7 +199,9 @@ class FFmpegAdapter:
             # Extract most informative error tail
             clean_err = err_msg.splitlines()[-1] if err_msg else "Unknown FFmpeg error"
             logger.error(f"FFmpeg error: {err_msg}")
-            raise RuntimeError(f"FFmpeg extraction failed ({clean_err}). Ensure the file contains a valid audio stream.")
+            raise RuntimeError(
+                f"FFmpeg extraction failed ({clean_err}). Ensure the file contains a valid audio stream."
+            )
 
         if not os.path.exists(output_audio_path) or os.path.getsize(output_audio_path) == 0:
             _remove_quietly(output_audio_path)
@@ -210,7 +218,7 @@ class FFmpegAdapter:
             raise RuntimeError("FFmpeg is not installed or not accessible on system PATH.")
         return ffmpeg_bin
 
-    def get_ffprobe_cmd(self) -> Optional[str]:
+    def get_ffprobe_cmd(self) -> str | None:
         ffmpeg_bin = self.get_ffmpeg_cmd()
         if ffmpeg_bin:
             folder = os.path.dirname(ffmpeg_bin)
@@ -220,8 +228,9 @@ class FFmpegAdapter:
                     return cand
         return shutil.which("ffprobe")
 
-    def run_ffmpeg(self, args: List[str], output_path: Optional[str] = None,
-                   timeout_seconds: Optional[int] = None, error_hint: str = "") -> None:
+    def run_ffmpeg(
+        self, args: list[str], output_path: str | None = None, timeout_seconds: int | None = None, error_hint: str = ""
+    ) -> None:
         """Run ffmpeg with -y/-hide_banner and the standard timeout; raise RuntimeError with the stderr tail."""
         cmd = [self._require(), "-y", "-hide_banner", "-loglevel", "error", *threading_args(args, output_path)]
         res = self._run(cmd, output_path, timeout_seconds)
@@ -240,9 +249,9 @@ class FFmpegAdapter:
             raise RuntimeError("ffprobe is not available (it ships with FFmpeg).")
         cmd = [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", "-show_format", path]
         try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        except subprocess.TimeoutExpired:
-            raise FFmpegTimeoutError("ffprobe exceeded its time limit.")
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired as exc:
+            raise FFmpegTimeoutError("ffprobe exceeded its time limit.") from exc
         if res.returncode != 0:
             raise RuntimeError("The file could not be read as media (it may be corrupt or an unsupported format).")
         data = json.loads(res.stdout or "{}")
@@ -279,7 +288,7 @@ class FFmpegAdapter:
             raise ValueError(f"Output path extension must be '{spec.extension}' for format '{audio_format}'.")
         self.run_ffmpeg(["-i", input_path, "-vn", "-c:a", spec.codec, *spec.codec_args, output_path], output_path)
 
-    def extract_frame(self, input_path: str, timestamp: float, output_path: str, width: Optional[int] = None) -> None:
+    def extract_frame(self, input_path: str, timestamp: float, output_path: str, width: int | None = None) -> None:
         """Extract the single frame at ``timestamp`` seconds (accurate seek) as an image."""
         vf = ["-vf", f"scale={int(width)}:-2"] if width else []
         self.run_ffmpeg(
@@ -288,7 +297,7 @@ class FFmpegAdapter:
             error_hint="The timestamp may be beyond the end of the video.",
         )
 
-    def convert_audio(self, input_audio_path: str, output_audio_path: str, timeout_seconds: Optional[int] = None) -> bool:
+    def convert_audio(self, input_audio_path: str, output_audio_path: str, timeout_seconds: int | None = None) -> bool:
         ffmpeg_bin = self.get_ffmpeg_cmd()
         if not ffmpeg_bin:
             raise RuntimeError("FFmpeg is not installed or not accessible on system PATH.")

@@ -1,0 +1,4 @@
+# Real AWS (not used by this project; it would need an AWS account). Copy to aws.tfvars and review costs first.
+localstack  = false
+region      = "us-east-1"
+bucket_name = "change-me-globally-unique-bucket"

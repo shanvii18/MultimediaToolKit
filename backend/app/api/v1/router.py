@@ -1,23 +1,23 @@
 import os
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, Header
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
+
+from app.api.deps import get_current_user, is_owner, owned_by, resolve_user
+from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.media_types import mime_type_for
 from app.core.security import verify_download_signature
-from app.api.deps import get_current_user, owned_by, is_owner, resolve_user
-from app.models.entities import Project, Asset, Job, JobOutput, User
-from app.schemas.schemas import (
-    ProjectCreate, ProjectResponse,
-    AssetResponse,
-    JobCreate, JobResponse
-)
-from app.services.storage_service import storage_service
 from app.engines.registry import get_spec, list_conversions, validate_job_request
+from app.models.entities import Asset, Job, JobOutput, Project, User
+from app.schemas.schemas import AssetResponse, JobCreate, JobResponse, ProjectCreate, ProjectResponse
+from app.services import result_cache
 from app.services.job_queue import notify_new_job
+from app.services.storage_service import storage_service
 
 router = APIRouter(prefix="/api/v1", tags=["MultimediaToolKit API v1"])
 
@@ -47,14 +47,16 @@ def _get_owned_asset(db: Session, asset_id: str, user: User) -> Asset:
 
 # ---------------- Current user ----------------
 @router.get("/me")
-def me(user: User = Depends(get_current_user)):
+def me(user: User = Depends(get_current_user)) -> dict[str, str]:
     """Who am I? Used by the frontend to validate the session and show the signed-in user."""
     return {"id": user.id, "email": user.email, "role": user.role, "auth_mode": settings.effective_auth_mode}
 
 
 # ---------------- Projects ----------------
 @router.post("/projects", response_model=ProjectResponse)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create_project(
+    payload: ProjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> Project:
     project = Project(title=payload.title.strip(), description=payload.description, owner_id=user.id)
     db.add(project)
     db.commit()
@@ -62,23 +64,20 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db), user: 
     return project
 
 
-@router.get("/projects", response_model=List[ProjectResponse])
-def list_projects(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return (
-        db.query(Project)
-        .filter(owned_by(Project.owner_id, user))
-        .order_by(Project.created_at.desc())
-        .all()
-    )
+@router.get("/projects", response_model=list[ProjectResponse])
+def list_projects(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Project]:
+    return db.query(Project).filter(owned_by(Project.owner_id, user)).order_by(Project.created_at.desc()).all()
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
-def get_project(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_project(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Project:
     return _get_owned_project(db, project_id, user)
 
 
-@router.get("/projects/{project_id}/assets", response_model=List[AssetResponse])
-def get_project_assets(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+@router.get("/projects/{project_id}/assets", response_model=list[AssetResponse])
+def get_project_assets(
+    project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> list[Asset]:
     _get_owned_project(db, project_id, user)
     return (
         db.query(Asset)
@@ -92,10 +91,11 @@ def get_project_assets(project_id: str, db: Session = Depends(get_db), user: Use
 @router.post("/media", response_model=AssetResponse)
 def upload_media(
     file: UploadFile = File(...),
-    project_id: Optional[str] = Form(None),
+    project_id: str | None = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-):
+) -> Asset:
+    """Upload one file (allow-listed extension, size-capped) and register it as the caller's asset."""
     if not file or not file.filename:
         raise HTTPException(status_code=400, detail="No file uploaded or filename is empty.")
 
@@ -107,7 +107,7 @@ def upload_media(
     try:
         storage_key, size, checksum = storage_service.save_upload(file)
     except ValueError as ve:
-        raise HTTPException(status_code=400, detail=str(ve))
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
 
     safe_filename = os.path.basename(file.filename)
     asset = Asset(
@@ -119,7 +119,7 @@ def upload_media(
         media_type=mime_type_for(storage_key),
         size=size,
         checksum=checksum,
-        metadata_json={"original_name": safe_filename}
+        metadata_json={"original_name": safe_filename},
     )
     db.add(asset)
     db.commit()
@@ -127,23 +127,18 @@ def upload_media(
     return asset
 
 
-@router.get("/assets", response_model=List[AssetResponse])
-def list_assets(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return (
-        db.query(Asset)
-        .filter(owned_by(Asset.owner_id, user))
-        .order_by(Asset.created_at.desc())
-        .all()
-    )
+@router.get("/assets", response_model=list[AssetResponse])
+def list_assets(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Asset]:
+    return db.query(Asset).filter(owned_by(Asset.owner_id, user)).order_by(Asset.created_at.desc()).all()
 
 
 @router.get("/assets/{asset_id}", response_model=AssetResponse)
-def get_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Asset:
     return _get_owned_asset(db, asset_id, user)
 
 
 @router.delete("/assets/{asset_id}", status_code=204)
-def delete_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def delete_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
     """Delete one of the caller's files (database row, job-output links and stored object)."""
     asset = _get_owned_asset(db, asset_id, user)
     storage_key = asset.storage_key
@@ -151,20 +146,38 @@ def delete_asset(asset_id: str, db: Session = Depends(get_db), user: User = Depe
     db.commit()
     try:
         storage_service.delete(storage_key)
-    except Exception:  # the row is gone; a leftover object is harmless and not addressable
+    except Exception:  # noqa: S110 - the row is gone; a leftover object is harmless and not addressable
         pass
     return Response(status_code=204)
+
+
+@router.get("/assets/{asset_id}/thumbnail")
+def asset_thumbnail(
+    asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> dict[str, str]:
+    """Short-lived URL of the asset's thumbnail (made asynchronously by the S3 -> SQS -> Lambda pipeline).
+
+    404 while it does not exist yet, for non-images, and when storage is not S3. Returned as JSON (not a redirect)
+    so a page can fetch it with its Bearer token and then use the URL in an ``<img>``.
+    """
+    asset = _get_owned_asset(db, asset_id, user)
+    backend = storage_service.backend
+    finder = getattr(backend, "thumbnail_url", None)
+    url = finder(asset.storage_key, settings.S3_PRESIGN_TTL_SECONDS) if finder else None
+    if not url:
+        raise HTTPException(status_code=404, detail="No thumbnail for this asset (yet).")
+    return {"url": url}
 
 
 @router.get("/assets/{asset_id}/download")
 def download_asset(
     asset_id: str,
-    expires: Optional[int] = Query(None),
-    signature: Optional[str] = Query(None),
+    expires: int | None = Query(None),
+    signature: str | None = Query(None),
     db: Session = Depends(get_db),
-    authorization: Optional[str] = Header(None),
-    x_access_key: Optional[str] = Header(None),
-):
+    authorization: str | None = Header(None),
+    x_access_key: str | None = Header(None),
+) -> Response:
     """
     Download an asset. Authorised by either:
       - a valid short-lived signed URL (``expires`` + ``signature``, as returned in ``download_url``), or
@@ -192,8 +205,8 @@ def download_asset(
 
     try:
         file_path = backend.local_path(asset.storage_key)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid storage path")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid storage path") from exc
 
     if file_path is not None:
         if not os.path.exists(file_path):
@@ -211,12 +224,14 @@ def download_asset(
     if not backend.exists(asset.storage_key):
         raise gone
     url = backend.presigned_url(asset.storage_key, asset.filename, content_type, settings.S3_PRESIGN_TTL_SECONDS)
+    if url is None:  # a backend that can neither serve a local path nor presign cannot serve the file
+        raise gone
     return RedirectResponse(url=url, status_code=307, headers={"Cache-Control": "no-store"})
 
 
 # ---------------- Conversions catalogue ----------------
 @router.get("/conversions")
-def conversions():
+def conversions() -> list[dict[str, Any]]:
     """Public catalogue of the 20 conversions with live engine availability on this server."""
     return list_conversions()
 
@@ -227,14 +242,25 @@ def create_job(
     payload: JobCreate,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
-):
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+    cache_control: str | None = Header(None, alias="Cache-Control"),
+) -> Job:
+    """Validate a conversion request and queue it durably. A worker picks it up; nothing runs in this request.
+
+    With the result cache on, an identical earlier request (same user, conversion, options and input file
+    contents) is answered at once with an already-succeeded job (`cached_from` set). Send
+    `Cache-Control: no-cache` to force a fresh conversion.
+    """
     key = (idempotency_key or "").strip()[:64] or None
     if key:
         # A retried submission (e.g. the first response was lost on a flaky network) returns the
         # job created by the first attempt instead of starting a duplicate conversion.
-        existing = (db.query(Job).options(joinedload(Job.outputs).joinedload(JobOutput.asset))
-                    .filter(Job.user_id == user.id, Job.idempotency_key == key).first())
+        existing = (
+            db.query(Job)
+            .options(joinedload(Job.outputs).joinedload(JobOutput.asset))
+            .filter(Job.user_id == user.id, Job.idempotency_key == key)
+            .first()
+        )
         if existing:
             return existing
     if not payload.tool or not payload.tool.strip():
@@ -259,11 +285,11 @@ def create_job(
     try:
         cleaned_params = validate_job_request(spec, payload.params_json or {}, inputs)
     except NotImplementedError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except LookupError as e:
-        raise HTTPException(status_code=503, detail=str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
     job = Job(
         project_id=payload.project_id,
@@ -275,6 +301,12 @@ def create_job(
         progress=0,
         idempotency_key=key,
     )
+    if settings.result_cache_enabled:
+        job.cache_key = result_cache.cache_key(user.id, job.tool, cleaned_params, [a.checksum for a in inputs])
+        if job.cache_key and "no-cache" in (cache_control or "").lower():
+            result_cache.record("bypass")
+        elif job.cache_key:
+            _apply_cached_result(db, job, user)
     db.add(job)
     try:
         db.commit()
@@ -286,12 +318,45 @@ def create_job(
 
     # The job is now durably queued in the database; a worker (embedded or standalone)
     # claims it. Nothing runs inside this request, so restarts cannot lose it.
-    notify_new_job(job.id)
+    if job.status == "queued":
+        notify_new_job(job.id)
     return job
 
 
-@router.get("/jobs", response_model=List[JobResponse])
-def list_jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def _apply_cached_result(db: Session, job: Job, user: User) -> None:
+    """Turn ``job`` into an already-succeeded copy of a cached result, if a usable one exists."""
+    assert job.cache_key
+    source_id = result_cache.lookup(job.cache_key)
+    if source_id is None:
+        result_cache.record("miss")
+        return
+    source = (
+        db.query(Job).options(joinedload(Job.outputs).joinedload(JobOutput.asset)).filter(Job.id == source_id).first()
+    )
+    usable = (
+        source is not None
+        and source.status == "succeeded"
+        and source.user_id == user.id
+        and bool(source.outputs)
+        and all(storage_service.exists(o.asset.storage_key) for o in source.outputs)
+    )
+    if not usable or source is None:
+        # The earlier job or one of its files was deleted: drop the entry and convert normally.
+        result_cache.forget(job.cache_key)
+        result_cache.record("stale")
+        return
+    now = utcnow()
+    job.status = "succeeded"
+    job.progress = 100
+    job.progress_message = "Completed (cached result)"
+    job.started_at = job.completed_at = now
+    job.cached_from = source.id
+    job.outputs = [JobOutput(asset_id=o.asset_id, output_type=o.output_type) for o in source.outputs]
+    result_cache.record("hit")
+
+
+@router.get("/jobs", response_model=list[JobResponse])
+def list_jobs(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Job]:
     return (
         db.query(Job)
         .options(joinedload(Job.outputs).joinedload(JobOutput.asset))
@@ -302,13 +367,8 @@ def list_jobs(db: Session = Depends(get_db), user: User = Depends(get_current_us
 
 
 @router.get("/jobs/{job_id}", response_model=JobResponse)
-def get_job(job_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    job = (
-        db.query(Job)
-        .options(joinedload(Job.outputs).joinedload(JobOutput.asset))
-        .filter(Job.id == job_id)
-        .first()
-    )
+def get_job(job_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Job:
+    job = db.query(Job).options(joinedload(Job.outputs).joinedload(JobOutput.asset)).filter(Job.id == job_id).first()
     if not job or not is_owner(job.user_id, user):
         raise HTTPException(status_code=404, detail="Job not found")
     return job

@@ -1,0 +1,51 @@
+# Kubernetes check: the whole stack on a kind cluster inside the runner (free), using the same script as on a laptop.
+#   kind cluster -> build + load images -> metrics-server, CoreDNS rewrite -> kubectl apply -k infra/k8s
+#   -> every rollout ready -> scripts/smoke_test.py through the cluster (sign up, upload, convert, download)
+name: Kubernetes (kind)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "infra/k8s/**"
+      - "scripts/kind_up.ps1"
+      - ".github/workflows/k8s.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kind:
+    name: Deploy to kind and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true # kind_up.ps1 creates the cluster with infra/k8s/kind-config.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Cluster up (pwsh is preinstalled on GitHub runners)
+        shell: pwsh
+        run: ./scripts/kind_up.ps1
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### kind deployment"
+            echo '```'
+            kubectl -n mtk get pods,hpa 2>&1 || true
+            echo '```'
+            if [ -f results/smoke_k8s.json ]; then echo "Smoke test:"; echo '```json'; cat results/smoke_k8s.json; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n mtk get events --sort-by=.lastTimestamp | tail -n 40 || true
+          for d in backend worker frontend; do echo "--- $d"; kubectl -n mtk logs deployment/$d --tail=60 || true; done

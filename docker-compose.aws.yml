@@ -1,0 +1,74 @@
+# AWS services emulated locally with LocalStack (free, no AWS account): S3 for media, SQS + Lambda for thumbnails.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.aws.yml up --build
+#
+# The backend and worker then store files in the S3 bucket "mtk-media" on LocalStack instead of a volume,
+# and image uploads are announced on the SQS queue "mtk-thumbnails" (see infra/README.md).
+# Without Docker, `python -m moto.server -p 4566` gives the same S3/SQS endpoint (used in the docs and CI).
+#
+# LocalStack is pinned. Newer LocalStack images may ask for LOCALSTACK_AUTH_TOKEN (its free Hobby plan
+# covers non-commercial use); set it in .env if the container asks for it.
+
+x-aws-env: &aws-env
+  STORAGE_BACKEND: s3
+  S3_ENDPOINT_URL: http://localstack:4566
+  S3_BUCKET: mtk-media
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY_ID: test          # LocalStack accepts any credentials; not a secret
+  S3_SECRET_ACCESS_KEY: test
+  S3_KEY_PREFIX: "media/"
+  S3_CREATE_BUCKET: "true"
+  THUMBNAIL_QUEUE_URL: http://localstack:4566/000000000000/mtk-thumbnails
+  AWS_ENDPOINT_URL: http://localstack:4566
+
+services:
+  localstack:
+    image: localstack/localstack:4.4
+    container_name: mtk-localstack
+    environment:
+      SERVICES: s3,sqs,lambda,iam,logs
+      AWS_DEFAULT_REGION: us-east-1
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      # 1 = create nothing at start; build everything with Terraform instead (incl. the real Lambda).
+      MTK_SKIP_BOOTSTRAP: ${MTK_SKIP_BOOTSTRAP:-0}
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./infra/localstack/init:/etc/localstack/init/ready.d:ro   # creates bucket + queues on start
+      - /var/run/docker.sock:/var/run/docker.sock                 # Lambda runs functions in containers
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:4566/_localstack/init/ready | grep -q '\"completed\": true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [mtk-network]
+
+  backend:
+    environment:
+      <<: *aws-env
+    depends_on:
+      localstack: { condition: service_healthy }
+
+  worker:
+    environment:
+      <<: *aws-env
+    depends_on:
+      localstack: { condition: service_healthy }
+
+  # Thumbnail consumer: polls the SQS queue and runs the same handler code as the Lambda. Stop it when the
+  # real Lambda is deployed to LocalStack with Terraform (both may run: SQS gives each message to one of them).
+  thumbnails:
+    build:
+      context: ./backend
+    image: mtk-backend:local
+    container_name: mtk-thumbnails
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker.thumbnails"]
+    environment:
+      <<: *aws-env
+    healthcheck:
+      disable: true
+    depends_on:
+      localstack: { condition: service_healthy }
+    networks: [mtk-network]
+

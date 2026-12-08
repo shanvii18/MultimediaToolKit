@@ -4,10 +4,11 @@ import socket
 import threading
 import time
 import uuid
-from typing import Optional
 
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.observability import JOB_DURATION, JOB_PEAK_MEMORY, JOBS_FINISHED
+from app.models.entities import Job
 from app.services.job_queue import LOCAL_WAKE, claim_next_job, heartbeat, recover_stale_jobs, wait_for_job_signal
 from app.services.job_runner_service import job_runner_service
 
@@ -21,10 +22,10 @@ def default_worker_id(prefix: str = "worker") -> str:
 class JobWorker:
     """Polls the jobs table, executes one job at a time, and sends lease heartbeats."""
 
-    def __init__(self, worker_id: Optional[str] = None):
+    def __init__(self, worker_id: str | None = None) -> None:
         self.worker_id = worker_id or default_worker_id()
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self._last_recovery = 0.0
 
     # ---- single iteration (used by tests and the loop) ----
@@ -35,7 +36,7 @@ class JobWorker:
         finally:
             db.close()
 
-    def run_once(self) -> Optional[str]:
+    def run_once(self) -> str | None:
         """Claim and execute at most one job. Returns the job id processed, or None."""
         db = SessionLocal()
         try:
@@ -45,6 +46,7 @@ class JobWorker:
         if job_id is None:
             return None
 
+        peak_mb: float | None = None
         beat_stop = threading.Event()
         beat = threading.Thread(target=self._heartbeat_loop, args=(job_id, beat_stop), daemon=True)
         beat.start()
@@ -52,7 +54,8 @@ class JobWorker:
             if settings.JOB_ISOLATION:
                 # Separate process + memory watchdog: a heavy job can never take the API down.
                 from app.worker.isolated import run_job_isolated
-                run_job_isolated(job_id)
+
+                peak_mb = run_job_isolated(job_id).get("peak_mb")
             else:
                 job_runner_service.process_job(job_id, already_claimed=True)
         except Exception:  # process_job records failures itself; never let the loop die
@@ -60,7 +63,24 @@ class JobWorker:
         finally:
             beat_stop.set()
             beat.join(timeout=5)
+        self._record_metrics(job_id, peak_mb)
         return job_id
+
+    @staticmethod
+    def _record_metrics(job_id: str, peak_mb: float | None) -> None:
+        """Count the finished job and its duration (read back from the DB: works for isolated jobs too)."""
+        try:
+            with SessionLocal() as db:
+                job = db.get(Job, job_id)
+                if job is None:
+                    return
+                JOBS_FINISHED.labels(job.tool, job.status).inc()
+                if job.started_at and job.completed_at:
+                    JOB_DURATION.labels(job.tool).observe((job.completed_at - job.started_at).total_seconds())
+                if peak_mb:
+                    JOB_PEAK_MEMORY.labels(job.tool).observe(peak_mb)
+        except Exception:  # metrics must never stop the worker
+            logger.warning("Could not record metrics for job %s", job_id, exc_info=True)
 
     def drain(self, max_jobs: int = 100) -> int:
         processed = 0
@@ -86,12 +106,11 @@ class JobWorker:
                 if time.monotonic() - self._last_recovery > max(30, settings.WORKER_HEARTBEAT_SECONDS):
                     self.recover()
                     self._last_recovery = time.monotonic()
-                if self.run_once() is None:
-                    # Wake instantly on a Redis signal if enabled, otherwise poll the database.
-                    if wait_for_job_signal(settings.WORKER_POLL_INTERVAL_SECONDS) is None:
-                        # Wakes at once when this process accepts a job; DB polling still covers others.
-                        LOCAL_WAKE.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
-                        LOCAL_WAKE.clear()
+                # Idle: wake instantly on a Redis signal if enabled, otherwise poll the database.
+                if self.run_once() is None and wait_for_job_signal(settings.WORKER_POLL_INTERVAL_SECONDS) is None:
+                    # Wakes at once when this process accepts a job; DB polling still covers others.
+                    LOCAL_WAKE.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
+                    LOCAL_WAKE.clear()
             except Exception:
                 logger.exception("Worker loop error; retrying shortly.")
                 self._stop.wait(settings.WORKER_POLL_INTERVAL_SECONDS)
@@ -103,6 +122,6 @@ class JobWorker:
 
     def stop(self, timeout: float = 10.0) -> None:
         self._stop.set()
-        LOCAL_WAKE.set()                       # do not sit out the poll interval on shutdown
+        LOCAL_WAKE.set()  # do not sit out the poll interval on shutdown
         if self._thread:
             self._thread.join(timeout=timeout)

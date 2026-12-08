@@ -1,0 +1,43 @@
+# S3-compatible object storage for the local cluster: moto server (in-memory, Apache-2.0, free).
+# Data is lost when the pod restarts: this is a development stand-in for R2 / S3, exactly as in docker compose.
+# Reached in-cluster as s3.localtest.me:4566 (CoreDNS rewrite) and from the browser through kind's port 4566.
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+spec:
+  type: NodePort
+  selector: { app: s3 }
+  ports:
+    - { name: s3, port: 4566, targetPort: 5000, nodePort: 30566 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: s3 }
+  template:
+    metadata:
+      labels: { app: s3 }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: moto
+          image: motoserver/moto:5.0.28
+          ports:
+            - { containerPort: 5000, name: s3 }
+          readinessProbe:
+            httpGet: { path: /moto-api/, port: 5000 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }

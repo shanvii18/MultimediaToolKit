@@ -5,20 +5,23 @@ Admin CLI. Everyday accounts are created by users themselves (public sign-up on 
 
     python -m app.cli invite --email friend@example.com [--label "Portfolio reviewer"]
     python -m app.cli revoke --email friend@example.com
+    python -m app.cli set-role --email owner@example.com --role admin   # first admin (then use /api/v1/admin)
     python -m app.cli list-users
     python -m app.cli download-models [--whisper tiny base small]
 
 The raw access key is printed ONCE and never stored (only its SHA-256 hash is kept).
 Share the printed invite link privately; anyone holding it can use that account.
 """
+
 import argparse
 import sys
+from collections.abc import Sequence
 from urllib.parse import quote
 
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.migrations import upgrade_database
-from app.core.security import create_access_key, revoke_access_keys, DEV_USER_EMAIL
+from app.core.security import DEV_USER_EMAIL, create_access_key, revoke_access_keys
 from app.models.entities import AccessKey, User
 
 
@@ -74,6 +77,22 @@ def _set_password(email: str) -> int:
     return 0
 
 
+def _set_role(email: str, role: str) -> int:
+    """Make an account an administrator (or a normal user again)."""
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == email.strip().lower()).first()
+        if not user or user.email == DEV_USER_EMAIL:
+            print(f"Error: no account for {email}.", file=sys.stderr)
+            return 1
+        user.role = role
+        db.commit()
+    finally:
+        db.close()
+    print(f"{email} is now role={role}.")
+    return 0
+
+
 def _list_users() -> int:
     db = SessionLocal()
     try:
@@ -88,7 +107,7 @@ def _list_users() -> int:
     return 0
 
 
-def _download_models(sizes) -> int:
+def _download_models(sizes: Sequence[str]) -> int:
     """Fetch CPU model weights into MODEL_CACHE_DIR (used by Docker builds / first-time setup)."""
     from app.adapters.tts_adapter import tts_adapter
     from app.adapters.whisper_adapter import whisper_adapter
@@ -102,7 +121,8 @@ def _download_models(sizes) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    """Admin CLI entry point: user/key management and model downloads."""
     upgrade_database()
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="MultimediaToolKit invite administration")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -114,6 +134,9 @@ def main(argv=None) -> int:
     sub.add_parser("list-users", help="List users")
     p_pw = sub.add_parser("set-password", help="Set the password of an existing account")
     p_pw.add_argument("--email", required=True)
+    p_role = sub.add_parser("set-role", help="Make an account an admin (or a normal user)")
+    p_role.add_argument("--email", required=True)
+    p_role.add_argument("--role", required=True, choices=["user", "admin"])
     p_dl = sub.add_parser("download-models", help="Download CPU model weights into MODEL_CACHE_DIR")
     p_dl.add_argument("--whisper", nargs="*", default=["tiny", "base"], help="Whisper sizes (tiny base small)")
 
@@ -124,6 +147,8 @@ def main(argv=None) -> int:
         return _revoke(args.email)
     if args.command == "set-password":
         return _set_password(args.email)
+    if args.command == "set-role":
+        return _set_role(args.email, args.role)
     if args.command == "download-models":
         return _download_models(args.whisper)
     return _list_users()

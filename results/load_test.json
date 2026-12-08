@@ -1,0 +1,115 @@
+{
+  "measured_at": "2026-12-06T12:08:43+00:00",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "users": "10",
+  "duration": "2m",
+  "wall_seconds": 134,
+  "server": "1 uvicorn process with the embedded job worker, SQLite, local disk storage",
+  "api_requests": 1812,
+  "api_failures": 0,
+  "api_worst_p95_ms": 569.0,
+  "jobs_completed": 108,
+  "jobs_failed": 0,
+  "jobs_per_minute": 48.0,
+  "rows": [
+    {
+      "type": "POST",
+      "name": "auth: signup",
+      "requests": 10,
+      "failures": 0,
+      "median_ms": 410.0,
+      "p95_ms": 569.0,
+      "p99_ms": 569.0,
+      "max_ms": 569.2149999085814,
+      "rps": 0.07
+    },
+    {
+      "type": "GET",
+      "name": "conversions: catalogue",
+      "requests": 22,
+      "failures": 0,
+      "median_ms": 12.0,
+      "p95_ms": 50.0,
+      "p99_ms": 185.0,
+      "max_ms": 185.4107000399381,
+      "rps": 0.16
+    },
+    {
+      "type": "JOB",
+      "name": "image_to_text/ocr",
+      "requests": 36,
+      "failures": 0,
+      "median_ms": 8200.0,
+      "p95_ms": 22763.0,
+      "p99_ms": 22763.0,
+      "max_ms": 22763.09320004657,
+      "rps": 0.27
+    },
+    {
+      "type": "GET",
+      "name": "jobs: list",
+      "requests": 22,
+      "failures": 0,
+      "median_ms": 22.0,
+      "p95_ms": 47.0,
+      "p99_ms": 185.0,
+      "max_ms": 185.9010000480339,
+      "rps": 0.16
+    },
+    {
+      "type": "GET",
+      "name": "jobs: poll",
+      "requests": 1630,
+      "failures": 0,
+      "median_ms": 30.0,
+      "p95_ms": 200.0,
+      "p99_ms": 770.0,
+      "max_ms": 9174.362499965355,
+      "rps": 12.06
+    },
+    {
+      "type": "POST",
+      "name": "jobs: submit",
+      "requests": 108,
+      "failures": 0,
+      "median_ms": 29.0,
+      "p95_ms": 450.0,
+      "p99_ms": 2800.0,
+      "max_ms": 8746.980800060555,
+      "rps": 0.8
+    },
+    {
+      "type": "POST",
+      "name": "media: upload",
+      "requests": 20,
+      "failures": 0,
+      "median_ms": 69.0,
+      "p95_ms": 207.0,
+      "p99_ms": 207.0,
+      "max_ms": 207.23189995624125,
+      "rps": 0.15
+    },
+    {
+      "type": "JOB",
+      "name": "text_to_image/poster",
+      "requests": 41,
+      "failures": 0,
+      "median_ms": 7900.0,
+      "p95_ms": 21000.0,
+      "p99_ms": 23960.0,
+      "max_ms": 23960.819600033574,
+      "rps": 0.3
+    },
+    {
+      "type": "JOB",
+      "name": "video_to_audio/extract",
+      "requests": 31,
+      "failures": 0,
+      "median_ms": 7000.0,
+      "p95_ms": 18000.0,
+      "p99_ms": 20000.0,
+      "max_ms": 20364.62859995663,
+      "rps": 0.23
+    }
+  ]
+}

@@ -126,7 +126,7 @@ export default function ConversionWorkspacePage() {
     setFile(f);
   };
 
-  const submit = async () => {
+  const submit = async (fresh = false) => {
     if (!conversion || !mode) return;
     setError(null);
     setJob(null);
@@ -146,7 +146,7 @@ export default function ConversionWorkspacePage() {
         if (p.name === "text" && file) return; // the uploaded file wins over the text box
         payload[p.name] = values[p.name];
       });
-      setJob(await ApiClient.createJob(conversion.id, inputIds, payload));
+      setJob(await ApiClient.createJob(conversion.id, inputIds, payload, undefined, { fresh }));
     } catch (e: any) {
       setError(describeError(e));
     } finally {
@@ -355,7 +355,7 @@ export default function ConversionWorkspacePage() {
 
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             disabled={running || !mode || !(mode.status === "available" || mode.status === "temporarily_unavailable")}
             className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-orange-500/25"
           >
@@ -397,6 +397,14 @@ export default function ConversionWorkspacePage() {
               <p className="text-sm text-emerald-300 flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" /> Done. {job.outputs?.length || 0} file(s) produced.
               </p>
+              {job.cached_from && (
+                <p className="text-xs text-slate-400">
+                  Same file and options as an earlier run, so its result was reused instantly.{" "}
+                  <button type="button" onClick={() => submit(true)} className="underline hover:text-white">
+                    Run again
+                  </button>
+                </p>
+              )}
               {(job.outputs || []).map((o) => o.asset && <OutputCard key={o.id} asset={o.asset} outputType={o.output_type} />)}
             </div>
           )}

@@ -140,3 +140,13 @@ desktop.ini
 *_api_key.txt
 *_token.txt
 *db_url*.txt
+
+# Phase 8 build outputs and Terraform state (never commit state: it can hold secrets)
+infra/lambda/dist/
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak
+results/load_*.csv
+infra/k8s/secrets.env
+results/scaling/

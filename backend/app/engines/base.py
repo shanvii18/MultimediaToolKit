@@ -6,15 +6,23 @@ user parameters, accepted inputs, the processing engines it needs and the pipeli
 function that runs it. ``JobContext`` gives pipelines a small, safe API: report progress,
 read inputs (materialised from storage), and register real output files as assets.
 """
+
+from __future__ import annotations
+
 import logging
 import os
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import Session
 
 from app.core.media_types import mime_type_for
 from app.models.entities import Asset, Job, JobOutput
+
+if TYPE_CHECKING:
+    from app.services.storage_service import StorageService
+
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +38,13 @@ TEXT_EXTENSIONS = (".txt",)
 class ConversionError(Exception):
     """A user-facing processing failure (bad input, nothing found...). Never a fake success."""
 
-    def __init__(self, message: str, code: str = "INVALID_INPUT"):
+    def __init__(self, message: str, code: str = "INVALID_INPUT") -> None:
         super().__init__(message)
         self.code = code
 
 
 class EngineUnavailableError(ConversionError):
-    def __init__(self, message: str):
+    def __init__(self, message: str) -> None:
         super().__init__(message, code="ENGINE_UNAVAILABLE")
 
 
@@ -44,22 +52,29 @@ class EngineUnavailableError(ConversionError):
 class ParamSpec:
     name: str
     label: str
-    type: str = "select"                       # select | number | boolean | text | textarea
+    type: str = "select"  # select | number | boolean | text | textarea
     default: Any = None
-    choices: Optional[List[Tuple[str, str]]] = None
-    min: Optional[float] = None
-    max: Optional[float] = None
-    step: Optional[float] = None
-    max_length: Optional[int] = None
+    choices: list[tuple[str, str]] | None = None
+    min: float | None = None
+    max: float | None = None
+    step: float | None = None
+    max_length: int | None = None
     help: str = ""
-    modes: Optional[Tuple[str, ...]] = None    # only shown/used for these modes
+    modes: tuple[str, ...] | None = None  # only shown/used for these modes
 
     def to_dict(self) -> dict:
         return {
-            "name": self.name, "label": self.label, "type": self.type, "default": self.default,
-            "choices": [{"value": v, "label": l} for v, l in self.choices] if self.choices else None,
-            "min": self.min, "max": self.max, "step": self.step, "max_length": self.max_length,
-            "help": self.help, "modes": list(self.modes) if self.modes else None,
+            "name": self.name,
+            "label": self.label,
+            "type": self.type,
+            "default": self.default,
+            "choices": [{"value": value, "label": label} for value, label in self.choices] if self.choices else None,
+            "min": self.min,
+            "max": self.max,
+            "step": self.step,
+            "max_length": self.max_length,
+            "help": self.help,
+            "modes": list(self.modes) if self.modes else None,
         }
 
     def clean(self, raw: Any) -> Any:
@@ -73,8 +88,8 @@ class ParamSpec:
         if self.type == "number":
             try:
                 value = float(value)
-            except (TypeError, ValueError):
-                raise ValueError(f"{self.label} must be a number.")
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{self.label} must be a number.") from exc
             if self.min is not None and value < self.min:
                 raise ValueError(f"{self.label} must be at least {self.min:g}.")
             if self.max is not None and value > self.max:
@@ -96,7 +111,7 @@ class ModeSpec:
     id: str
     label: str
     description: str
-    engines: Tuple[str, ...] = ()
+    engines: tuple[str, ...] = ()
     coming_soon: bool = False
 
 
@@ -107,21 +122,21 @@ class ConversionSpec:
     target: str
     title: str
     description: str
-    category: str                               # normal | generative | workflow
-    run: Optional[Callable[["JobContext"], None]] = None
-    modes: List[ModeSpec] = field(default_factory=list)
-    params: List[ParamSpec] = field(default_factory=list)
-    input_kind: str = "file"                    # file | text | file_or_text
+    category: str  # normal | generative | workflow
+    run: Callable[[JobContext], None] | None = None
+    modes: list[ModeSpec] = field(default_factory=list)
+    params: list[ParamSpec] = field(default_factory=list)
+    input_kind: str = "file"  # file | text | file_or_text
     accepted_extensions: Sequence[str] = ()
     max_inputs: int = 1
-    validator: Optional[Callable[[Dict[str, Any], List[Asset]], None]] = None
-    listed: bool = True                          # False for legacy/internal tools
+    validator: Callable[[dict[str, Any], list[Asset]], None] | None = None
+    listed: bool = True  # False for legacy/internal tools
 
     @property
     def implemented(self) -> bool:
         return self.run is not None and any(not m.coming_soon for m in self.modes)
 
-    def get_mode(self, mode_id: Optional[str]) -> ModeSpec:
+    def get_mode(self, mode_id: str | None) -> ModeSpec:
         if not self.modes:
             raise ValueError("This conversion has no modes defined.")
         if mode_id in (None, ""):
@@ -131,9 +146,9 @@ class ConversionSpec:
                 return m
         raise ValueError(f"Unknown mode '{mode_id}'. Available: {', '.join(m.id for m in self.modes)}.")
 
-    def clean_params(self, raw: Dict[str, Any], mode: ModeSpec) -> Dict[str, Any]:
+    def clean_params(self, raw: dict[str, Any], mode: ModeSpec) -> dict[str, Any]:
         raw = raw or {}
-        cleaned: Dict[str, Any] = {"mode": mode.id}
+        cleaned: dict[str, Any] = {"mode": mode.id}
         for p in self.params:
             if p.modes and mode.id not in p.modes:
                 continue
@@ -144,15 +159,15 @@ class ConversionSpec:
 class JobContext:
     """Everything a pipeline may touch while running one job."""
 
-    def __init__(self, db: Session, job: Job, work_dir: str, storage):
+    def __init__(self, db: Session, job: Job, work_dir: str, storage: StorageService) -> None:
         self.db = db
         self.job = job
         self.work_dir = work_dir
         self.storage = storage
-        self.params: Dict[str, Any] = dict(job.params_json or {})
+        self.params: dict[str, Any] = dict(job.params_json or {})
         self.mode: str = self.params.get("mode", "")
-        self.stored_keys: List[str] = []
-        self.outputs: List[Asset] = []
+        self.stored_keys: list[str] = []
+        self.outputs: list[Asset] = []
 
     # ---- progress ----
     def progress(self, percent: float, message: str = "") -> None:
@@ -189,16 +204,19 @@ class JobContext:
         asset = self.input_asset(index)
         try:
             return self.storage.materialize(asset.storage_key, self.work_dir)
-        except FileNotFoundError:
-            raise ConversionError("The input file is no longer available in storage (it may have expired). "
-                                  "Please upload it again.", code="INPUT_EXPIRED")
+        except FileNotFoundError as exc:
+            raise ConversionError(
+                "The input file is no longer available in storage (it may have expired). " "Please upload it again.",
+                code="INPUT_EXPIRED",
+            ) from exc
 
     def tmp(self, name: str) -> str:
         return os.path.join(self.work_dir, name)
 
     # ---- outputs ----
-    def add_output(self, local_path: str, filename: str, output_type: str,
-                   metadata: Optional[Dict[str, Any]] = None) -> Asset:
+    def add_output(
+        self, local_path: str, filename: str, output_type: str, metadata: dict[str, Any] | None = None
+    ) -> Asset:
         if not os.path.exists(local_path) or os.path.getsize(local_path) == 0:
             raise RuntimeError(f"Output '{filename}' was not produced.")
         ext = os.path.splitext(filename)[1].lower()
@@ -220,8 +238,9 @@ class JobContext:
         self.outputs.append(asset)
         return asset
 
-    def add_text_output(self, text: str, filename: str, output_type: str,
-                        metadata: Optional[Dict[str, Any]] = None) -> Asset:
+    def add_text_output(
+        self, text: str, filename: str, output_type: str, metadata: dict[str, Any] | None = None
+    ) -> Asset:
         path = self.tmp(f"_{len(self.outputs)}_{filename}")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)

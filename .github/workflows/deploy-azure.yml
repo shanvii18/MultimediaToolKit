@@ -1,0 +1,70 @@
+# Deploy the API to Azure Container Apps (manual). Optional: Render stays the default host.
+#
+# One-time setup (free with Azure for Students: credit without a credit card):
+#   1. Federated credential (OIDC, no stored password): an Entra app registration trusted for this repository,
+#      with Contributor on the resource group. Repository secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID,
+#      AZURE_SUBSCRIPTION_ID, plus DATABASE_URL and SIGNING_SECRET.
+#   2. Repository variables: AZURE_RESOURCE_GROUP, AZURE_LOCATION, FRONTEND_URL.
+#   3. Publish an image first (release.yml), then run this workflow with its tag, e.g. 1.2.0.
+# Without the secrets the job explains what is missing and exits successfully (nothing is created).
+name: Deploy to Azure Container Apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Backend image tag from release.yml (the -azure variant is used), e.g. 1.2.0"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # OIDC login to Azure
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check configuration
+        id: cfg
+        env:
+          CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          DB: ${{ secrets.DATABASE_URL }}
+          RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          if [ -z "$CLIENT" ] || [ -z "$DB" ] || [ -z "$RG" ]; then
+            echo "::notice::Azure is not configured (see the comment at the top of deploy-azure.yml); skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: azure/login@v2
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy (Bicep)
+        if: steps.cfg.outputs.ready == 'true'
+        id: deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SIGNING_SECRET: ${{ secrets.SIGNING_SECRET }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          az group create -n "${{ vars.AZURE_RESOURCE_GROUP }}" -l "${{ vars.AZURE_LOCATION || 'eastus' }}" -o none
+          url=$(az deployment group create -g "${{ vars.AZURE_RESOURCE_GROUP }}" -f infra/azure/main.bicep \
+            -p image="ghcr.io/${owner}/mtk-backend:${{ inputs.image_tag }}-azure" \
+               databaseUrl="$DATABASE_URL" signingSecret="$SIGNING_SECRET" \
+               allowedOrigins="${{ vars.FRONTEND_URL }}" frontendUrl="${{ vars.FRONTEND_URL }}" \
+            --query properties.outputs.apiUrl.value -o tsv)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "API: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test the deployment
+        if: steps.cfg.outputs.ready == 'true'
+        run: python scripts/smoke_test.py --api "${{ steps.deploy.outputs.url }}" --timeout 300

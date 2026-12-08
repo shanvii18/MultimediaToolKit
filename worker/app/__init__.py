@@ -1,1 +1,0 @@
-"""MultimediaToolKit Background Worker Package."""

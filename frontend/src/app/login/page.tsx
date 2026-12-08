@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Loader2, LogIn, Sparkles, UserPlus } from "lucide-react";
 import { ApiClient, Me, describeError } from "@/services/apiClient";
@@ -135,6 +136,13 @@ export default function LoginPage() {
             placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
             className={input}
           />
+          {mode === "signin" && (
+            <div className="text-right">
+              <Link href="/forgot-password" className="text-xs text-orange-400 hover:text-orange-300">
+                Forgot password?
+              </Link>
+            </div>
+          )}
         </div>
         {mode === "signup" && (
           <div className="space-y-1.5">

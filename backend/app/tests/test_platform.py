@@ -1,11 +1,12 @@
 """Platform features added for the complete website: /me, asset deletion, Redis wake-up queue."""
+
 import io
 
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.core.database import SessionLocal
 from app.core.security import create_access_key
+from app.main import app
 from app.services import job_queue
 
 client = TestClient(app)
@@ -47,7 +48,7 @@ class FakeRedis:
         self.items.insert(0, (key, value))
 
     def ltrim(self, key, start, end):
-        self.items = self.items[start:end + 1]
+        self.items = self.items[start : end + 1]
 
     def blpop(self, keys, timeout=0):
         return self.items.pop() if self.items else None
@@ -61,12 +62,13 @@ def test_redis_wakeup_signal_round_trip():
 
 
 def test_redis_disabled_falls_back_to_polling():
-    assert job_queue.notify_new_job("job-2") is False          # QUEUE_NOTIFY_REDIS is off in tests
-    assert job_queue.wait_for_job_signal(1) is None             # caller polls the database instead
+    assert job_queue.notify_new_job("job-2") is False  # QUEUE_NOTIFY_REDIS is off in tests
+    assert job_queue.wait_for_job_signal(1) is None  # caller polls the database instead
 
 
 def test_cors_origin_regex_setting_is_wired():
     from app.main import app as fastapi_app
+
     cors = [m for m in fastapi_app.user_middleware if m.cls.__name__ == "CORSMiddleware"][0]
     assert "allow_origin_regex" in cors.kwargs and cors.kwargs["allow_credentials"] is False
 
@@ -75,6 +77,7 @@ def test_release_models_clears_cached_engines():
     from app.adapters.tts_adapter import tts_adapter
     from app.adapters.whisper_adapter import whisper_adapter
     from app.services.job_runner_service import release_models
+
     whisper_adapter._model, tts_adapter._kokoro = object(), object()
     release_models()
     assert whisper_adapter._model is None and tts_adapter._kokoro is None
@@ -83,6 +86,7 @@ def test_release_models_clears_cached_engines():
 def test_ffmpeg_threads_cap(monkeypatch):
     from app.adapters.ffmpeg_adapter import threading_args
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "FFMPEG_THREADS", 0)
     assert threading_args(["-i", "a.wav", "o.mp4"], "o.mp4") == ["-i", "a.wav", "o.mp4"]
     monkeypatch.setattr(settings, "FFMPEG_THREADS", 2)
@@ -94,13 +98,17 @@ def test_ffmpeg_threads_cap(monkeypatch):
 def test_ffmpeg_threads_cap_still_produces_output(monkeypatch, tmp_path):
     from app.adapters.ffmpeg_adapter import ffmpeg_adapter
     from app.core.config import settings
+
     if not ffmpeg_adapter.get_ffmpeg_cmd():
         import pytest
+
         pytest.skip("FFmpeg not installed")
     monkeypatch.setattr(settings, "FFMPEG_THREADS", 1)
     out = str(tmp_path / "t.mp4")
-    ffmpeg_adapter.run_ffmpeg(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "1",
-                               "-c:v", "libx264", "-pix_fmt", "yuv420p", out], out)
+    ffmpeg_adapter.run_ffmpeg(
+        ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", out],
+        out,
+    )
     assert (tmp_path / "t.mp4").stat().st_size > 0
 
 
@@ -108,6 +116,7 @@ def test_free_models_respects_keep_models_loaded(monkeypatch):
     from app.adapters.tts_adapter import tts_adapter
     from app.core.config import settings
     from app.engines.pipelines.common import free_models
+
     sentinel = object()
     monkeypatch.setattr(settings, "KEEP_MODELS_LOADED", True)
     tts_adapter._kokoro = sentinel
@@ -120,12 +129,19 @@ def test_free_models_respects_keep_models_loaded(monkeypatch):
 
 def _queued_job(tool="text_to_image", params=None):
     from app.models.entities import Job
+
     db = SessionLocal()
     try:
-        job = Job(tool=tool, status="running", progress=10,
-                  params_json=params or {"mode": "poster", "text": "Isolated", "aspect": "square", "style": "auto",
-                                         "image_format": "png"}, input_asset_ids=[])
-        db.add(job); db.commit()
+        job = Job(
+            tool=tool,
+            status="running",
+            progress=10,
+            params_json=params
+            or {"mode": "poster", "text": "Isolated", "aspect": "square", "style": "auto", "image_format": "png"},
+            input_asset_ids=[],
+        )
+        db.add(job)
+        db.commit()
         return job.id
     finally:
         db.close()
@@ -133,6 +149,7 @@ def _queued_job(tool="text_to_image", params=None):
 
 def _job(job_id):
     from app.models.entities import Job
+
     db = SessionLocal()
     try:
         return db.query(Job).filter(Job.id == job_id).one()
@@ -142,6 +159,7 @@ def _job(job_id):
 
 def test_isolated_job_runs_in_child_process():
     from app.worker.isolated import run_job_isolated
+
     job_id = _queued_job()
     result = run_job_isolated(job_id, memory_limit_mb=0)
     assert result["exitcode"] == 0, result
@@ -150,8 +168,9 @@ def test_isolated_job_runs_in_child_process():
 
 def test_isolated_job_over_memory_limit_is_stopped_and_failed_cleanly():
     from app.worker.isolated import run_job_isolated
+
     job_id = _queued_job()
-    result = run_job_isolated(job_id, memory_limit_mb=1)          # any real process exceeds 1 MB
+    result = run_job_isolated(job_id, memory_limit_mb=1)  # any real process exceeds 1 MB
     assert result["killed_for_memory"] is True
     job = _job(job_id)
     assert job.status == "failed" and job.error_code == "OUT_OF_MEMORY" and "memory" in job.error_message
@@ -159,19 +178,26 @@ def test_isolated_job_over_memory_limit_is_stopped_and_failed_cleanly():
 
 def test_container_memory_reads_cgroup_v2_working_set(monkeypatch):
     from app.worker import isolated
-    files = {"/sys/fs/cgroup/memory.current": str(450 * 2**20), "/sys/fs/cgroup/memory.max": str(512 * 2**20),
-             "/sys/fs/cgroup/memory.stat": f"anon 1\ninactive_file {50 * 2**20}\nactive_file 3"}
+
+    files = {
+        "/sys/fs/cgroup/memory.current": str(450 * 2**20),
+        "/sys/fs/cgroup/memory.max": str(512 * 2**20),
+        "/sys/fs/cgroup/memory.stat": f"anon 1\ninactive_file {50 * 2**20}\nactive_file 3",
+    }
     monkeypatch.setattr(isolated, "_read", lambda p: files.get(p))
-    assert isolated.container_memory_mb() == (400.0, 512.0)          # file cache is not counted
-    files["/sys/fs/cgroup/memory.max"] = "max"                         # unlimited cgroup -> not used
+    assert isolated.container_memory_mb() == (400.0, 512.0)  # file cache is not counted
+    files["/sys/fs/cgroup/memory.max"] = "max"  # unlimited cgroup -> not used
     assert isolated.container_memory_mb() is None
 
 
 def test_container_memory_cgroup_v1_and_absent(monkeypatch):
     from app.worker import isolated
-    files = {"/sys/fs/cgroup/memory/memory.usage_in_bytes": str(300 * 2**20),
-             "/sys/fs/cgroup/memory/memory.limit_in_bytes": str(512 * 2**20),
-             "/sys/fs/cgroup/memory/memory.stat": f"total_inactive_file {20 * 2**20}"}
+
+    files = {
+        "/sys/fs/cgroup/memory/memory.usage_in_bytes": str(300 * 2**20),
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes": str(512 * 2**20),
+        "/sys/fs/cgroup/memory/memory.stat": f"total_inactive_file {20 * 2**20}",
+    }
     monkeypatch.setattr(isolated, "_read", lambda p: files.get(p))
     assert isolated.container_memory_mb() == (280.0, 512.0)
     monkeypatch.setattr(isolated, "_read", lambda p: None)
@@ -180,7 +206,8 @@ def test_container_memory_cgroup_v1_and_absent(monkeypatch):
 
 def test_isolated_job_is_stopped_when_container_nears_its_limit(monkeypatch):
     from app.worker import isolated
-    monkeypatch.setattr(isolated, "container_memory_mb", lambda: (500.0, 512.0))   # 12 MB headroom < 40 margin
+
+    monkeypatch.setattr(isolated, "container_memory_mb", lambda: (500.0, 512.0))  # 12 MB headroom < 40 margin
     job_id = _queued_job()
     result = isolated.run_job_isolated(job_id)
     assert result["killed_for_memory"] is True
@@ -190,6 +217,7 @@ def test_isolated_job_is_stopped_when_container_nears_its_limit(monkeypatch):
 def test_isolated_job_unknown_start_method_falls_back_to_spawn(monkeypatch):
     from app.core.config import settings as cfg
     from app.worker.isolated import run_job_isolated
+
     monkeypatch.setattr(cfg, "JOB_START_METHOD", "no-such-method")
     job_id = _queued_job()
     assert run_job_isolated(job_id, memory_limit_mb=0)["exitcode"] == 0
@@ -199,33 +227,61 @@ def test_isolated_job_unknown_start_method_falls_back_to_spawn(monkeypatch):
 def test_worker_wakes_immediately_on_local_job_signal(monkeypatch):
     import threading as th
     import time as tm
+
     from app.core.config import settings as cfg
     from app.services import job_queue
     from app.worker import runner
+
     monkeypatch.setattr(cfg, "WORKER_POLL_INTERVAL_SECONDS", 30.0)
     w = runner.JobWorker("wake-test")
     claimed = []
     monkeypatch.setattr(w, "run_once", lambda: claimed.append(tm.monotonic()) or None)
     monkeypatch.setattr(w, "recover", lambda: 0)
-    t = th.Thread(target=w.run_forever, daemon=True); t.start()
+    t = th.Thread(target=w.run_forever, daemon=True)
+    t.start()
     tm.sleep(0.3)
     start = tm.monotonic()
     job_queue.notify_new_job("x")
     tm.sleep(0.5)
-    w._stop.set(); job_queue.LOCAL_WAKE.set(); t.join(5)
+    w._stop.set()
+    job_queue.LOCAL_WAKE.set()
+    t.join(5)
     assert any(c >= start and c - start < 0.4 for c in claimed), "worker did not wake on the local signal"
 
 
 def test_installed_engines_are_not_reprobed_after_first_success(monkeypatch):
     from app.engines import availability as av
+
     calls = {"n": 0}
 
     def flaky():
         calls["n"] += 1
-        return None if calls["n"] == 1 else "FFmpeg is not installed on this server."   # later probe "times out"
+        return None if calls["n"] == 1 else "FFmpeg is not installed on this server."  # later probe "times out"
+
     monkeypatch.setitem(av._CHECKS, "ffmpeg", flaky)
     monkeypatch.setattr(av, "_found", {})
     monkeypatch.setattr(av, "_cache", {})
     assert av.engine_status()["ffmpeg"] is None
-    monkeypatch.setattr(av, "_cache_time", 0.0)                     # cache expired
-    assert av.engine_status()["ffmpeg"] is None and calls["n"] == 1   # not probed again
+    monkeypatch.setattr(av, "_cache_time", 0.0)  # cache expired
+    assert av.engine_status()["ffmpeg"] is None and calls["n"] == 1  # not probed again
+
+
+def test_kokoro_session_does_not_busy_wait(monkeypatch):
+    """ONNX Runtime spinning threads slowed Whisper ~2x in the same process; the TTS session must disable it."""
+    import kokoro_onnx
+    import onnxruntime as rt
+
+    from app.adapters.tts_adapter import tts_adapter
+
+    captured = {}
+
+    def fake_session(path, sess_options=None, providers=None):
+        captured["opts"] = sess_options
+        return object()
+
+    monkeypatch.setattr(tts_adapter, "_kokoro", None)
+    monkeypatch.setattr(tts_adapter, "ensure_model_files", lambda: None)
+    monkeypatch.setattr(rt, "InferenceSession", fake_session)
+    monkeypatch.setattr(kokoro_onnx.Kokoro, "from_session", classmethod(lambda cls, session, voices: "kokoro"))
+    assert tts_adapter._load() == "kokoro"
+    assert captured["opts"].get_session_config_entry("session.intra_op.allow_spinning") == "0"

@@ -1,3 +1,38 @@
+# MultimediaToolKit: the whole stack with one command.
+#
+#   docker compose up --build            # postgres, redis, backend (API), worker, frontend, mailpit
+#   open http://localhost:3000           # app      (API docs: http://localhost:8000/docs)
+#
+# Optional profiles (added in later phases) start extra services, e.g. `--profile monitoring`.
+# Values come from .env (copy .env.example). Defaults are for local development only.
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
+  REDIS_URL: redis://redis:6379/0
+  # Redis wakes the worker the moment a job is queued; the database stays the source of truth.
+  QUEUE_NOTIFY_REDIS: "true"
+  # Identical requests (same user, conversion, options, input bytes) reuse the earlier result for 24 h.
+  RESULT_CACHE: "true"
+  STORAGE_DIR: /app/storage
+  MODEL_CACHE_DIR: /app/models
+  SIGNING_SECRET: ${SIGNING_SECRET:-}
+  AUTH_MODE: ${AUTH_MODE:-}
+  # Load tests sign up many users from one IP; raise this only for them (default 10/hour).
+  SIGNUP_RATE_LIMIT_PER_HOUR: ${SIGNUP_RATE_LIMIT_PER_HOUR:-10}
+  # Password-reset emails go to Mailpit (inbox: http://localhost:8025); nothing leaves your machine.
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-MultimediaToolKit <no-reply@localhost>}
+  JWT_SECRET: ${JWT_SECRET:-}
+  AI_PROVIDER: ${AI_PROVIDER:-none}
+  CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -16,8 +51,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - mtk-network
+    networks: [mtk-network]
 
   redis:
     image: redis:7-alpine
@@ -32,80 +66,108 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - mtk-network
+    networks: [mtk-network]
 
   backend:
     build:
       context: ./backend
-      dockerfile: Dockerfile
+    image: mtk-backend:local
     container_name: mtk-backend
     restart: unless-stopped
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
-      REDIS_URL: redis://redis:6379/0
+      <<: *backend-env
       PORT: 8000
-      HOST: 0.0.0.0
-      STORAGE_DIR: /app/storage
       # Jobs are executed by the dedicated `worker` service below.
       EMBEDDED_WORKER: "false"
-      SIGNING_SECRET: ${SIGNING_SECRET:-}
-      AUTH_MODE: ${AUTH_MODE:-}
       FRONTEND_URL: http://localhost:${FRONTEND_PORT:-3000}
     volumes:
       - media_storage:/app/storage
+      - model_cache:/app/models
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - mtk-network
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [mtk-network]
 
-  # Durable job worker: runs the backend's job queue (`python -m app.worker`).
-  # It shares the backend image and the media volume. (The legacy ./worker stub is no longer used.)
+  # Durable job worker (`python -m app.worker`): same image, same media volume and model cache.
   worker:
+    # Same build as `backend` (fully cached), so Compose never tries to pull the local tag from a registry.
     build:
       context: ./backend
-      dockerfile: Dockerfile
-    container_name: mtk-worker
+    image: mtk-backend:local
+    # No container_name, so the worker can be scaled: `docker compose up -d --scale worker=4`
+    # (several workers claim jobs safely with FOR UPDATE SKIP LOCKED; see loadtest/scaling.py).
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-multimediatoolkit}
-      REDIS_URL: redis://redis:6379/0
-      STORAGE_DIR: /app/storage
-      SIGNING_SECRET: ${SIGNING_SECRET:-}
-      AUTH_MODE: ${AUTH_MODE:-}
+      <<: *backend-env
+      WORKER_METRICS_PORT: "9101"   # job metrics for Prometheus (see monitoring/prometheus.yml)
     volumes:
       - media_storage:/app/storage
+      - model_cache:/app/models
+    # The worker has no HTTP API, so the image's /health probe does not apply.
+    healthcheck:
+      disable: true
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - mtk-network
+      backend: { condition: service_healthy }   # backend applies the migrations first
+    networks: [mtk-network]
+
+  # Local SMTP server + web inbox for password-reset emails (development only).
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: mtk-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"   # web inbox
+      - "1025:1025"   # SMTP
+    networks: [mtk-network]
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
+      args:
+        # /api/* is proxied by the Next.js server to the backend container (same-origin refresh cookie).
+        API_PROXY_TARGET: http://backend:8000
+        # The URL the *browser* uses for direct large uploads/downloads (inlined at build time).
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    image: mtk-frontend:local
     container_name: mtk-frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_API_URL: http://localhost:8000
     depends_on:
-      - backend
-    networks:
-      - mtk-network
+      backend: { condition: service_healthy }
+    networks: [mtk-network]
+
+  # ---- Observability (optional): docker compose --profile monitoring up -d
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: mtk-prometheus
+    profiles: [monitoring]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on: [backend]
+    networks: [mtk-network]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: mtk-grafana
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # local only: view dashboards without logging in
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on: [prometheus]
+    networks: [mtk-network]
 
 networks:
   mtk-network:
@@ -119,3 +181,5 @@ volumes:
     name: mtk-redis-data
   media_storage:
     name: mtk-media-storage
+  model_cache:
+    name: mtk-model-cache

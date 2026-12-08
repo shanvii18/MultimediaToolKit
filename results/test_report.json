@@ -1,0 +1,28 @@
+{
+  "sqlite": {
+    "database": "sqlite",
+    "tests": 259,
+    "passed": 259,
+    "failed": 0,
+    "skipped": 0,
+    "line_coverage_percent": 87.5,
+    "duration_seconds": 439.2,
+    "exit_code": 0,
+    "measured_at": "2026-12-06T12:29:58+00:00",
+    "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+    "python": "3.11.9"
+  },
+  "postgresql": {
+    "database": "postgresql",
+    "tests": 259,
+    "passed": 259,
+    "failed": 0,
+    "skipped": 0,
+    "line_coverage_percent": 87.4,
+    "duration_seconds": 419.6,
+    "exit_code": 0,
+    "measured_at": "2026-12-06T12:36:59+00:00",
+    "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+    "python": "3.11.9"
+  }
+}

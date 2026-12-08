@@ -10,6 +10,7 @@ validated against a strict pattern, so user input can never address arbitrary pa
 Processing engines need real files, so ``materialize()`` returns a local path (the file itself
 for local storage, a downloaded copy inside the job's work directory for S3).
 """
+
 import hashlib
 import logging
 import os
@@ -18,7 +19,7 @@ import shutil
 import tempfile
 import uuid
 from abc import ABC, abstractmethod
-from typing import Optional, Tuple
+from typing import Any
 
 from fastapi import UploadFile
 
@@ -53,18 +54,22 @@ class StorageBackend(ABC):
     def materialize(self, key: str, work_dir: str) -> str:
         """Return a local filesystem path with the object's bytes."""
 
-    def local_path(self, key: str) -> Optional[str]:
+    def local_path(self, key: str) -> str | None:
         """Direct path when the object lives on local disk, else None."""
         return None
 
-    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> Optional[str]:
+    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         return None
+
+    @abstractmethod
+    def check(self) -> None:
+        """Raise when the storage cannot be used right now (readiness probe, start-up check)."""
 
 
 class LocalStorageBackend(StorageBackend):
     name = "local"
 
-    def __init__(self, base_dir: str):
+    def __init__(self, base_dir: str) -> None:
         self.base_dir = os.path.abspath(base_dir)
         os.makedirs(self.base_dir, exist_ok=True)
 
@@ -94,16 +99,27 @@ class LocalStorageBackend(StorageBackend):
             raise FileNotFoundError("The input file is no longer available in storage.")
         return path
 
-    def local_path(self, key: str) -> Optional[str]:
+    def local_path(self, key: str) -> str | None:
         return self._path(key)
+
+    def check(self) -> None:
+        if not os.access(self.base_dir, os.W_OK):
+            raise OSError(f"Storage directory is not writable: {self.base_dir}")
 
 
 class S3StorageBackend(StorageBackend):
     name = "s3"
 
-    def __init__(self, bucket: str, endpoint_url: str = "", region: str = "auto",
-                 access_key_id: str = "", secret_access_key: str = "", key_prefix: str = "",
-                 client=None):
+    def __init__(
+        self,
+        bucket: str,
+        endpoint_url: str = "",
+        region: str = "auto",
+        access_key_id: str = "",
+        secret_access_key: str = "",
+        key_prefix: str = "",
+        client: Any = None,  # injected boto3 client (tests use moto)
+    ) -> None:
         import boto3
         from botocore.config import Config
 
@@ -115,8 +131,13 @@ class S3StorageBackend(StorageBackend):
             region_name=region or None,
             aws_access_key_id=access_key_id or None,
             aws_secret_access_key=secret_access_key or None,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
-                          retries={"max_attempts": 3, "mode": "standard"}),
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+                retries={"max_attempts": 3, "mode": "standard"},
+                connect_timeout=3,  # a dead endpoint fails fast instead of hanging requests
+                read_timeout=60,
+            ),
         )
 
     def _obj(self, key: str) -> str:
@@ -147,7 +168,38 @@ class S3StorageBackend(StorageBackend):
         self.client.download_file(self.bucket, self._obj(key), dest)
         return dest
 
-    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> Optional[str]:
+    def check(self, create: bool = False) -> None:
+        """Bucket reachable with these credentials (HEAD bucket). ``create`` makes a missing bucket (dev only)."""
+        from botocore.exceptions import ClientError
+
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+        except ClientError as e:
+            code = str(e.response.get("Error", {}).get("Code"))
+            if create and code in ("404", "NoSuchBucket", "NotFound"):
+                self.client.create_bucket(Bucket=self.bucket)
+                logger.info("Created storage bucket %s", self.bucket)
+                return
+            raise
+
+    def thumbnail_url(self, key: str, ttl_seconds: int) -> str | None:
+        """Presigned URL of the thumbnail made for ``key`` by the thumbnail Lambda, or None if there is none yet."""
+        from botocore.exceptions import ClientError
+
+        from app.services.thumbnails import thumbnail_key
+
+        obj = thumbnail_key(self._obj(key), settings.THUMBNAIL_PREFIX)
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=obj)
+        except ClientError:
+            return None
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": obj, "ResponseContentType": "image/jpeg"},
+            ExpiresIn=ttl_seconds,
+        )
+
+    def presigned_url(self, key: str, filename: str, content_type: str, ttl_seconds: int) -> str | None:
         safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
         return self.client.generate_presigned_url(
             "get_object",
@@ -164,16 +216,32 @@ class S3StorageBackend(StorageBackend):
 
 
 def build_backend() -> StorageBackend:
-    if settings.STORAGE_BACKEND.strip().lower() == "s3":
-        return S3StorageBackend(
-            bucket=settings.S3_BUCKET,
-            endpoint_url=settings.S3_ENDPOINT_URL,
-            region=settings.S3_REGION,
-            access_key_id=settings.S3_ACCESS_KEY_ID,
-            secret_access_key=settings.S3_SECRET_ACCESS_KEY,
-            key_prefix=settings.S3_KEY_PREFIX,
+    """Backend from settings. S3 is checked once at start-up: in development an unreachable endpoint can fall
+    back to local disk (STORAGE_FALLBACK_LOCAL); elsewhere the error is logged and /health/ready reports it."""
+    if settings.STORAGE_BACKEND.strip().lower() != "s3":
+        return LocalStorageBackend(settings.STORAGE_DIR)
+    backend = S3StorageBackend(
+        bucket=settings.S3_BUCKET,
+        endpoint_url=settings.S3_ENDPOINT_URL,
+        region=settings.S3_REGION,
+        access_key_id=settings.S3_ACCESS_KEY_ID,
+        secret_access_key=settings.S3_SECRET_ACCESS_KEY,
+        key_prefix=settings.S3_KEY_PREFIX,
+    )
+    try:
+        backend.check(create=settings.S3_CREATE_BUCKET and settings.is_development)
+    except Exception as exc:  # noqa: BLE001 - any failure means the bucket cannot be used now
+        if settings.is_development and settings.STORAGE_FALLBACK_LOCAL:
+            logger.warning(
+                "S3 storage unreachable (%s); development fallback: storing files under %s.",
+                type(exc).__name__,
+                settings.STORAGE_DIR,
+            )
+            return LocalStorageBackend(settings.STORAGE_DIR)
+        logger.error(
+            "S3 storage check failed at start-up (%s); uploads will fail until it recovers.", type(exc).__name__
         )
-    return LocalStorageBackend(settings.STORAGE_DIR)
+    return backend
 
 
 def _sha256_file(path: str) -> str:
@@ -185,7 +253,7 @@ def _sha256_file(path: str) -> str:
 
 
 class StorageService:
-    def __init__(self, backend: Optional[StorageBackend] = None):
+    def __init__(self, backend: StorageBackend | None = None) -> None:
         self.backend = backend or build_backend()
 
     # Backwards-compatible attribute used by older code/tests
@@ -193,7 +261,7 @@ class StorageService:
     def base_dir(self) -> str:
         return getattr(self.backend, "base_dir", "")
 
-    def save_upload(self, upload_file: UploadFile) -> Tuple[str, int, str]:
+    def save_upload(self, upload_file: UploadFile) -> tuple[str, int, str]:
         """
         Saves an uploaded file safely, enforcing size limits, extension whitelisting,
         non-empty payload check, and calculating SHA-256 checksum.
@@ -207,10 +275,7 @@ class StorageService:
 
         if not file_ext or file_ext not in settings.ALLOWED_EXTENSIONS:
             allowed_list = ", ".join(sorted(settings.ALLOWED_EXTENSIONS))
-            raise ValueError(
-                f"File format '{file_ext}' is not supported. "
-                f"Allowed formats: {allowed_list}"
-            )
+            raise ValueError(f"File format '{file_ext}' is not supported. " f"Allowed formats: {allowed_list}")
 
         storage_key = f"{uuid.uuid4().hex}{file_ext}"
         os.makedirs(settings.WORK_DIR, exist_ok=True)
@@ -239,7 +304,7 @@ class StorageService:
 
         return storage_key, total_size, hasher.hexdigest()
 
-    def store_file(self, local_path: str, extension: str, prefix: str = "out_") -> Tuple[str, int, str]:
+    def store_file(self, local_path: str, extension: str, prefix: str = "out_") -> tuple[str, int, str]:
         """Persist a locally produced file. Returns (storage_key, size, checksum)."""
         from app.core.media_types import mime_type_for
 
@@ -250,7 +315,7 @@ class StorageService:
         self.backend.put_file(local_path, storage_key, mime_type_for(storage_key))
         return storage_key, size, checksum
 
-    def write_output_file(self, content_bytes: bytes, extension: str = ".txt") -> Tuple[str, int, str]:
+    def write_output_file(self, content_bytes: bytes, extension: str = ".txt") -> tuple[str, int, str]:
         os.makedirs(settings.WORK_DIR, exist_ok=True)
         fd, tmp_path = tempfile.mkstemp(prefix="out_", suffix=extension, dir=settings.WORK_DIR)
         try:

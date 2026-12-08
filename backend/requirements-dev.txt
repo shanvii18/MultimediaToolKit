@@ -1,0 +1,10 @@
+# Development, test and quality tools. Install with:  pip install -r requirements-dev.txt
+-r requirements.txt
+
+pytest>=8.0,<10.0
+pytest-cov>=6.0,<8.0
+moto[s3,sqs,server]>=5.0,<6.0  # S3/SQS fake: in-process for tests, `python -m moto.server` as a dev endpoint
+ruff>=0.15,<1.0                 # linter (config in pyproject.toml)
+black>=25.0,<27.0               # formatter
+mypy>=1.15,<3.0                 # static type checker
+fakeredis>=2.26,<3.0

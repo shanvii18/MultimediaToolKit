@@ -1,9 +1,16 @@
 """Image utilities built on Pillow (MIT-CMU): safe loading, frame editing, sharpness, animation frames."""
+
+from __future__ import annotations
+
 import os
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import TYPE_CHECKING
 
 from app.core.config import settings
+
+if TYPE_CHECKING:
+    from PIL import Image
+
 
 ANIMATED_IMAGE_EXTENSIONS = {".gif", ".webp"}
 OUTPUT_IMAGE_FORMATS = {
@@ -15,18 +22,18 @@ OUTPUT_IMAGE_FORMATS = {
 
 @dataclass
 class FrameEdits:
-    rotate: int = 0                 # 0 / 90 / 180 / 270 (clockwise)
-    crop_left: float = 0.0          # percentages of width/height removed from each side
+    rotate: int = 0  # 0 / 90 / 180 / 270 (clockwise)
+    crop_left: float = 0.0  # percentages of width/height removed from each side
     crop_top: float = 0.0
     crop_right: float = 0.0
     crop_bottom: float = 0.0
-    brightness: float = 1.0         # 1.0 = unchanged
+    brightness: float = 1.0  # 1.0 = unchanged
     contrast: float = 1.0
     grayscale: bool = False
-    max_width: Optional[int] = None
+    max_width: int | None = None
 
 
-def open_image(path: str):
+def open_image(path: str) -> Image.Image:
     """Open an image with a decompression-bomb guard. Returns a fully loaded PIL image."""
     from PIL import Image, UnidentifiedImageError
 
@@ -34,14 +41,16 @@ def open_image(path: str):
     try:
         img = Image.open(path)
         img.load()
-    except Image.DecompressionBombError:
-        raise ValueError("The image is too large to process.")
-    except (UnidentifiedImageError, OSError):
-        raise ValueError("The file could not be read as an image (it may be corrupt or an unsupported format).")
+    except Image.DecompressionBombError as exc:
+        raise ValueError("The image is too large to process.") from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError(
+            "The file could not be read as an image (it may be corrupt or an unsupported format)."
+        ) from exc
     return img
 
 
-def apply_edits(img, edits: FrameEdits):
+def apply_edits(img: Image.Image, edits: FrameEdits) -> Image.Image:
     from PIL import ImageEnhance, ImageOps
 
     img = ImageOps.exif_transpose(img).convert("RGB")
@@ -68,13 +77,18 @@ def apply_edits(img, edits: FrameEdits):
     return img
 
 
-def save_image(img, path: str, fmt: str) -> None:
+def save_image(img: Image.Image, path: str, fmt: str) -> None:
     _, pil_format = OUTPUT_IMAGE_FORMATS[fmt]
-    options = {"quality": 92} if pil_format in ("JPEG", "WEBP") else {"optimize": True}
+    from app.core.config import settings
+
+    if pil_format in ("JPEG", "WEBP"):
+        options = {"quality": 92}
+    else:  # optimize=True runs zlib at maximum effort (~0.17 CPU-s per 1080p image, ~2 s on Render Free)
+        options = {"compress_level": 1} if settings.FAST_MEDIA else {"optimize": True}
     img.convert("RGB").save(path, pil_format, **options)
 
 
-def sharpness_score(img) -> float:
+def sharpness_score(img: Image.Image) -> float:
     """Edge-energy sharpness (higher = sharper). Near-black/near-white frames score 0."""
     from PIL import ImageFilter, ImageStat
 
@@ -92,7 +106,7 @@ def is_animated_image(path: str) -> bool:
     return os.path.splitext(path)[1].lower() in ANIMATED_IMAGE_EXTENSIONS
 
 
-def sample_animation_frames(path: str, count: int) -> Tuple[List[Tuple[float, object]], float, int]:
+def sample_animation_frames(path: str, count: int) -> tuple[list[tuple[float, Image.Image]], float, int]:
     """
     Sample up to ``count`` evenly spaced frames from an animated GIF/WebP.
     Returns ([(timestamp_seconds, RGB image)], total_duration_seconds, total_frames).
@@ -113,7 +127,7 @@ def sample_animation_frames(path: str, count: int) -> Tuple[List[Tuple[float, ob
     return frames, total_duration, total_frames
 
 
-def frame_durations(img) -> List[float]:
+def frame_durations(img: Image.Image) -> list[float]:
     """Per-frame durations in seconds. Seeks + loads each frame (Pillow only fills WebP timing after load)."""
     durations = []
     for index in range(getattr(img, "n_frames", 1)):

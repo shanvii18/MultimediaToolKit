@@ -1,0 +1,160 @@
+{
+  "measured_at": "2026-12-06T16:30:50+00:00",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel, 12 logical CPUs",
+  "setup": "Docker Compose stack, 30 Locust users (all signed up in every run), 2m per run, think time 1-3 s, 3 light conversions (audio extract, OCR, poster), result cache bypassed",
+  "runs": [
+    {
+      "workers": 1,
+      "wall_seconds": 120,
+      "jobs_completed": 150,
+      "jobs_failed": 0,
+      "jobs_per_minute": 75.0,
+      "job_median_ms_worst": 20000.0,
+      "job_p95_ms_worst": 36632.0,
+      "submit_p95_ms": 910.0,
+      "api_requests": 5084,
+      "api_failures": 0,
+      "users_signed_up": 30,
+      "conversions": [
+        {
+          "name": "image_to_text/ocr",
+          "jobs": 63,
+          "failed": 0,
+          "median_ms": 15000.0,
+          "p95_ms": 35000.0
+        },
+        {
+          "name": "text_to_image/poster",
+          "jobs": 35,
+          "failed": 0,
+          "median_ms": 20000.0,
+          "p95_ms": 36632.0
+        },
+        {
+          "name": "video_to_audio/extract",
+          "jobs": 52,
+          "failed": 0,
+          "median_ms": 17000.0,
+          "p95_ms": 34000.0
+        }
+      ],
+      "speedup": 1.0,
+      "efficiency": 1.0
+    },
+    {
+      "workers": 2,
+      "wall_seconds": 120,
+      "jobs_completed": 264,
+      "jobs_failed": 0,
+      "jobs_per_minute": 132.0,
+      "job_median_ms_worst": 11000.0,
+      "job_p95_ms_worst": 16000.0,
+      "submit_p95_ms": 820.0,
+      "api_requests": 4747,
+      "api_failures": 0,
+      "users_signed_up": 30,
+      "conversions": [
+        {
+          "name": "image_to_text/ocr",
+          "jobs": 107,
+          "failed": 0,
+          "median_ms": 9900.0,
+          "p95_ms": 16000.0
+        },
+        {
+          "name": "text_to_image/poster",
+          "jobs": 71,
+          "failed": 0,
+          "median_ms": 11000.0,
+          "p95_ms": 16000.0
+        },
+        {
+          "name": "video_to_audio/extract",
+          "jobs": 86,
+          "failed": 0,
+          "median_ms": 8900.0,
+          "p95_ms": 15000.0
+        }
+      ],
+      "speedup": 1.76,
+      "efficiency": 0.88
+    },
+    {
+      "workers": 3,
+      "wall_seconds": 119,
+      "jobs_completed": 466,
+      "jobs_failed": 0,
+      "jobs_per_minute": 235.0,
+      "job_median_ms_worst": 4600.0,
+      "job_p95_ms_worst": 6500.0,
+      "submit_p95_ms": 200.0,
+      "api_requests": 4493,
+      "api_failures": 2,
+      "users_signed_up": 30,
+      "conversions": [
+        {
+          "name": "image_to_text/ocr",
+          "jobs": 142,
+          "failed": 0,
+          "median_ms": 4100.0,
+          "p95_ms": 5600.0
+        },
+        {
+          "name": "text_to_image/poster",
+          "jobs": 175,
+          "failed": 0,
+          "median_ms": 4600.0,
+          "p95_ms": 6500.0
+        },
+        {
+          "name": "video_to_audio/extract",
+          "jobs": 149,
+          "failed": 0,
+          "median_ms": 3900.0,
+          "p95_ms": 5500.0
+        }
+      ],
+      "speedup": 3.13,
+      "efficiency": 1.04
+    },
+    {
+      "workers": 4,
+      "wall_seconds": 120,
+      "jobs_completed": 513,
+      "jobs_failed": 0,
+      "jobs_per_minute": 256.5,
+      "job_median_ms_worst": 4400.0,
+      "job_p95_ms_worst": 8600.0,
+      "submit_p95_ms": 380.0,
+      "api_requests": 4310,
+      "api_failures": 0,
+      "users_signed_up": 30,
+      "conversions": [
+        {
+          "name": "image_to_text/ocr",
+          "jobs": 184,
+          "failed": 0,
+          "median_ms": 3900.0,
+          "p95_ms": 7900.0
+        },
+        {
+          "name": "text_to_image/poster",
+          "jobs": 172,
+          "failed": 0,
+          "median_ms": 4400.0,
+          "p95_ms": 8600.0
+        },
+        {
+          "name": "video_to_audio/extract",
+          "jobs": 157,
+          "failed": 0,
+          "median_ms": 2800.0,
+          "p95_ms": 6800.0
+        }
+      ],
+      "speedup": 3.42,
+      "efficiency": 0.85
+    }
+  ],
+  "jobs_per_minute_per_worker": 64.1
+}

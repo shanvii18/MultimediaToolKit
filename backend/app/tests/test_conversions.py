@@ -6,6 +6,7 @@ skipped -- never faked -- when an engine or model is not present on the host. OC
 pipeline-integration tests additionally use a stubbed OCR engine so the pipeline logic
 (frame sampling, chaining OCR -> TTS, outputs) is verified even where Tesseract is absent.
 """
+
 import io
 import json
 import os
@@ -14,18 +15,27 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.adapters.ffmpeg_adapter import ffmpeg_adapter
 from app.adapters.ocr_adapter import OcrResult, ocr_adapter
 from app.adapters.tts_adapter import split_text, tts_adapter
 from app.adapters.whisper_adapter import whisper_adapter
 from app.engines import availability
 from app.engines.registry import CONVERSION_IDS
+from app.main import app
 
 client = TestClient(app)
 
-IMPLEMENTED = {"text_to_audio", "audio_to_text", "video_to_text", "video_to_audio", "animation_to_text",
-               "animation_to_audio", "image_to_text", "image_to_audio", "video_to_image"}
+IMPLEMENTED = {
+    "text_to_audio",
+    "audio_to_text",
+    "video_to_text",
+    "video_to_audio",
+    "animation_to_text",
+    "animation_to_audio",
+    "image_to_text",
+    "image_to_audio",
+    "video_to_image",
+}
 SPEECH = "The quick brown fox jumps over the lazy dog. Testing the multimedia toolkit."
 
 HAS_FFMPEG = ffmpeg_adapter.is_available()
@@ -42,7 +52,9 @@ needs_ocr = pytest.mark.skipif(not (HAS_OCR and HAS_FFMPEG), reason="Tesseract O
 # ---------------- helpers ----------------
 def upload_file(path, name=None):
     with open(path, "rb") as f:
-        res = client.post("/api/v1/media", files={"file": (name or os.path.basename(path), f, "application/octet-stream")})
+        res = client.post(
+            "/api/v1/media", files={"file": (name or os.path.basename(path), f, "application/octet-stream")}
+        )
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -75,8 +87,11 @@ def download(asset) -> bytes:
 
 
 def ffmpeg(*args):
-    res = subprocess.run([ffmpeg_adapter.get_ffmpeg_cmd(), "-y", "-hide_banner", "-loglevel", "error", *args],
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    res = subprocess.run(
+        [ffmpeg_adapter.get_ffmpeg_cmd(), "-y", "-hide_banner", "-loglevel", "error", *args],
+        capture_output=True,
+        text=True,
+    )
     assert res.returncode == 0, res.stderr
 
 
@@ -97,8 +112,22 @@ def speech_wav(media_dir):
 @pytest.fixture(scope="module")
 def speech_video(media_dir, speech_wav):
     path = str(media_dir / "talk.mp4")
-    ffmpeg("-f", "lavfi", "-i", "testsrc=size=320x240:rate=15", "-i", speech_wav,
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path)
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=320x240:rate=15",
+        "-i",
+        speech_wav,
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        path,
+    )
     return path
 
 
@@ -107,8 +136,9 @@ def silent_video(media_dir):
     if not HAS_FFMPEG:
         pytest.skip("FFmpeg not installed")
     path = str(media_dir / "silent.mp4")
-    ffmpeg("-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15", "-c:v", "libx264",
-           "-pix_fmt", "yuv420p", path)
+    ffmpeg(
+        "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15", "-c:v", "libx264", "-pix_fmt", "yuv420p", path
+    )
     return path
 
 
@@ -154,8 +184,13 @@ def fake_ocr(monkeypatch):
     """Stub OCR engine (used only where Tesseract is not installed) to test pipeline wiring."""
     monkeypatch.setitem(availability._CHECKS, "tesseract", lambda: None)
     monkeypatch.setattr(ocr_adapter, "languages", lambda: ["eng"])
-    monkeypatch.setattr(ocr_adapter, "ocr", lambda image, language="eng", layout="auto": OcrResult(
-        text="HELLO WORLD", word_count=2, mean_confidence=95.0, language=language, layout=layout))
+    monkeypatch.setattr(
+        ocr_adapter,
+        "ocr",
+        lambda image, language="eng", layout="auto": OcrResult(
+            text="HELLO WORLD", word_count=2, mean_confidence=95.0, language=language, layout=layout
+        ),
+    )
     availability.reset_cache()
     yield
     availability.reset_cache()
@@ -192,6 +227,7 @@ def test_catalogue_lists_exactly_20_conversions_with_honest_status():
 
 def test_catalogue_is_public_even_in_access_key_mode(monkeypatch):
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "AUTH_MODE", "access_key")
     assert client.get("/api/v1/conversions").status_code == 200
 
@@ -258,7 +294,7 @@ def test_text_to_audio_mp3(worker):
 
 @needs_tts
 def test_text_to_audio_from_uploaded_txt_file(worker):
-    txt = upload_bytes("Reading a text file aloud.".encode("utf-8"), "notes.txt")
+    txt = upload_bytes(b"Reading a text file aloud.", "notes.txt")
     job = run_job(worker, "text_to_audio", [txt["id"]], audio_format="wav", voice="bm_george")
     assert job["status"] == "succeeded", job["error_message"]
     asset = outputs_by_type(job)["audio_wav"]
@@ -331,8 +367,18 @@ def test_video_to_image_frame_with_edits(worker, silent_video):
     from PIL import Image
 
     video = upload_file(silent_video)
-    job = run_job(worker, "video_to_image", [video["id"]], mode="frame", timestamp=1.5, rotate="90",
-                  crop_left=10, crop_right=10, grayscale=True, image_format="jpg")
+    job = run_job(
+        worker,
+        "video_to_image",
+        [video["id"]],
+        mode="frame",
+        timestamp=1.5,
+        rotate="90",
+        crop_left=10,
+        crop_right=10,
+        grayscale=True,
+        image_format="jpg",
+    )
     assert job["status"] == "succeeded", job["error_message"]
     asset = outputs_by_type(job)["image_jpg"]
     assert asset["media_type"] == "image/jpeg" and "_frame_1.50s" in asset["filename"]
@@ -382,6 +428,7 @@ def test_image_to_text_real_ocr(worker, text_image):
 @needs_ocr
 def test_image_to_text_blank_image_fails_honestly(worker, media_dir):
     from PIL import Image
+
     path = str(media_dir / "blank.png")
     Image.new("RGB", (400, 300), "white").save(path)
     job = run_job(worker, "image_to_text", [upload_file(path)["id"]], mode="ocr")
@@ -396,7 +443,7 @@ def test_image_to_audio_real_ocr_and_tts(worker, text_image):
     outs = outputs_by_type(job)
     assert "HELLO" in download(outs["ocr_txt"]).decode("utf-8").upper()
     assert outs["audio_mp3"]["metadata_json"]["pipeline"] == "Tesseract OCR → text-to-speech"
-    assert "Kokoro" in outs["audio_mp3"]["metadata_json"]["engine"]          # no AI provider in tests -> local
+    assert "Kokoro" in outs["audio_mp3"]["metadata_json"]["engine"]  # no AI provider in tests -> local
 
 
 def test_image_to_text_pipeline_with_stub_ocr(worker, text_image, fake_ocr):
@@ -455,6 +502,7 @@ def test_animation_to_text_real_ocr_on_gif(worker, text_gif):
 
 def test_animation_to_text_with_nothing_to_read_fails_honestly(worker, media_dir, no_ocr):
     from PIL import Image
+
     frames = [Image.new("RGB", (64, 64), c) for c in ("red", "blue", "green")]
     path = str(media_dir / "colors.gif")
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=200, loop=0)

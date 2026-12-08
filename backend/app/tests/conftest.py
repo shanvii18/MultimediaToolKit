@@ -5,6 +5,7 @@ directory, so running the suite never touches the developer's real data.
 Environment variables must be set before any `app.*` module is imported, because
 settings and the database engine are created at import time.
 """
+
 import os
 import shutil
 import tempfile
@@ -28,7 +29,7 @@ def pytest_sessionfinish(session, exitstatus):
         from app.core.database import engine
 
         engine.dispose()
-    except Exception:
+    except Exception:  # noqa: S110 - best-effort cleanup at session end
         pass
     shutil.rmtree(_TEST_ROOT, ignore_errors=True)
 

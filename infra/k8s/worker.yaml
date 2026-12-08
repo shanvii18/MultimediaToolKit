@@ -1,0 +1,75 @@
+# Durable job worker (`python -m app.worker`): leases jobs from PostgreSQL, woken instantly through Redis.
+# Scales on CPU: conversions are CPU-bound (FFmpeg, Whisper, Kokoro, Tesseract).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9101"
+    spec:
+      # A running job keeps its lease; on SIGTERM the worker stops taking new jobs. Jobs cut off by a kill are
+      # picked up again after JOB_STALE_AFTER_SECONDS by another worker.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: mtk-backend
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.worker"]
+          envFrom:
+            - configMapRef: { name: mtk-config }
+            - secretRef: { name: mtk-secrets }
+          env:
+            - { name: WORKER_METRICS_PORT, value: "9101" }
+          ports:
+            - { containerPort: 9101, name: metrics }
+          livenessProbe: # the metrics server runs in the worker process: no answer = process stuck
+            httpGet: { path: /metrics, port: metrics }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 500m, memory: 768Mi }
+            limits: { memory: 2Gi } # Whisper base + Kokoro loaded: ~1.5 GB peak
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: models
+          emptyDir: {} # model weights download on first use; use a PVC to keep them across restarts
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: worker
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: worker }
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 75 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300 # jobs are bursty: keep capacity for a few minutes
