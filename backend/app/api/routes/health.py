@@ -1,12 +1,13 @@
 """Health and monitoring endpoints.
 
 - ``GET /health``        liveness + database: ``{"status": "ok"}`` (exact contract kept for uptime monitors).
-- ``GET /health/ready``  readiness detail: database, Redis (if used), engines, version.
+- ``GET /health/ready``  readiness detail: database, Redis (if used), engines, version, deployed commit.
 - ``GET /metrics``       Prometheus text format (optionally protected by ``METRICS_TOKEN``).
 """
 
 import hmac
 import logging
+import os
 import time
 from typing import Any
 
@@ -67,8 +68,22 @@ def readiness() -> dict[str, Any] | JSONResponse:
     }
     engines = {name: reason is None for name, reason in engine_status().items()}
     ready = db_ok and storage_ok
-    body = {"status": "ok" if ready else "error", "version": settings.APP_VERSION, "checks": checks, "engines": engines}
+    body = {
+        "status": "ok" if ready else "error",
+        "version": settings.APP_VERSION,
+        "commit": deployed_commit(),
+        "checks": checks,
+        "engines": engines,
+    }
     return body if ready else JSONResponse(status_code=503, content=body)
+
+
+def deployed_commit() -> str:
+    """Short SHA of the running build, so a deploy can wait for *this* version (not the old one) to be live.
+
+    Render sets RENDER_GIT_COMMIT; GIT_COMMIT works elsewhere (e.g. a Docker build arg). Empty when unknown.
+    """
+    return (os.environ.get("GIT_COMMIT") or os.environ.get("RENDER_GIT_COMMIT") or "")[:12]
 
 
 def _storage_ok() -> bool:

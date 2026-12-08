@@ -92,7 +92,8 @@ the load test uses. → `services/result_cache.py`
 
 ### 12. How is it deployed, and how do you stop untested code from reaching production?
 Render's own auto-deploy is off in `render.yaml`. A GitHub Actions workflow calls the deploy hook only after CI
-succeeds on `main`, then waits for `/health`. CI runs ruff/black/mypy, the backend suite on SQLite and on
+succeeds on `main`, then waits until `/health/ready` reports the new commit. Waiting for `/health` alone was a bug I
+found: Render keeps the old version serving during the build, so the check passed in 61 s against the old version. CI runs ruff/black/mypy, the backend suite on SQLite and on
 PostgreSQL 16, the frontend build, Playwright, Terraform against moto, and a Docker build that must start healthy as
 a non-root user. Tagged releases push to GHCR with provenance attestations and Trivy scans.
 

@@ -318,3 +318,10 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Why:** a manifest that only passes `kubectl apply` proves little. The smoke test through the cluster (sign up, upload, convert, download) is what exposed (1)–(3), each of which would also have broken a real deployment that used the same names.
 - **Trade-off:** moto keeps buckets in memory, so restarting the S3 pod loses the bucket until the `create-bucket` Job runs again. That is acceptable for a demo stand-in and stated in `infra/k8s/README.md`; real S3/R2 does not have the problem.
 
+## Launch readiness
+
+### D51. The deploy waits for its own commit, and the browser tests run against the live site
+- **What:** `/health/ready` reports `commit` (from `RENDER_GIT_COMMIT`, or `GIT_COMMIT` elsewhere). The deploy workflow waits until that equals the commit it deployed, for up to 20 minutes; if the platform exposes no commit it falls back to `/health` and says so in a warning. `npm run e2e:live` runs the Playwright suite (minus the password-reset mail test) against the deployed site.
+- **Why:** the first CI-gated deploy passed its health check after 61 s, exactly the workflow's initial sleep plus one probe: Render keeps the previous version serving while it builds, so `/health` was answering from the old code. A check that cannot fail does not gate anything. The live browser run covers what local tests cannot: the Vercel proxy, `Secure` cookies over HTTPS, Neon, and Render's cold start.
+- **Trade-off:** the commit SHA is public in `/health/ready` (the repository is public anyway). Each live run creates five test accounts and uses half of the per-IP hourly sign-up limit.
+
