@@ -25,7 +25,9 @@ param(
     [string]$ClusterName = "mtk"
 )
 
-$ErrorActionPreference = "Stop"
+# "Continue", not "Stop": Windows PowerShell 5.1 turns any stderr line of a native command (kind prints
+# "No kind clusters found." there) into a terminating error. Failures are caught by exit code in Invoke-Checked.
+$ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 $K8s = Join-Path $Root "infra/k8s"
 $MetricsServer = "https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml"
@@ -85,29 +87,41 @@ Invoke-Checked "Install metrics-server (for the HPAs)" { kubectl apply -f $Metri
 $patch = '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 $args0 = kubectl -n kube-system get deployment metrics-server -o jsonpath="{.spec.template.spec.containers[0].args}"
 if ($args0 -notmatch "kubelet-insecure-tls") {
-    Invoke-Checked "Allow metrics-server to scrape kind kubelets" {
-        kubectl -n kube-system patch deployment metrics-server --type=json -p $patch
+    # Pass the JSON through a file: Windows PowerShell 5.1 strips the quotes from JSON given as an argument.
+    $patchFile = New-TemporaryFile
+    try {
+        Set-Content -Path $patchFile -Value $patch -Encoding ascii
+        Invoke-Checked "Allow metrics-server to scrape kind kubelets" {
+            kubectl -n kube-system patch deployment metrics-server --type=json --patch-file $patchFile
+        }
+    } finally {
+        Remove-Item $patchFile -Force
     }
 }
 
 # Pods resolve s3.localtest.me to the in-cluster S3 Service; browsers resolve it (public DNS) to 127.0.0.1:4566,
 # which kind maps to the same Service. Presigned URLs are signed for that one host name, so both sides work.
-$corefile = kubectl -n kube-system get configmap coredns -o jsonpath="{.data.Corefile}"
-if ($corefile -notmatch "s3\\\.localtest\\\.me") {
-    $rewrite = @"
+$corefile = (kubectl -n kube-system get configmap coredns -o jsonpath="{.data.Corefile}") -join "`n"
+# Anchored on the full name with its trailing dot: pods first try search-domain variants such as
+# s3.localtest.me.default.svc.cluster.local, and an unanchored rule would answer those with a mismatched name,
+# which resolvers reject ("bad address"). Older unanchored blocks from earlier runs are replaced.
+$rewrite = @"
     rewrite stop {
-        name regex s3\.localtest\.me s3.mtk.svc.cluster.local
-        answer name s3\.mtk\.svc\.cluster\.local s3.localtest.me
+        name regex ^s3\.localtest\.me\.$ s3.mtk.svc.cluster.local.
+        answer name ^s3\.mtk\.svc\.cluster\.local\.$ s3.localtest.me.
     }
     ready
 "@
-    $updated = ($corefile -join "`n") -replace "(?m)^\s*ready\s*$", $rewrite
+$cleaned = $corefile -replace '(?m)^[ \t]*rewrite stop \{\n[^\n]*localtest[^\n]*\n[^\n]*\n[ \t]*\}\n', ''
+$updated = $cleaned -replace "(?m)^\s*ready\s*$", $rewrite
+if ($corefile -notmatch [regex]::Escape('name regex ^s3\.localtest\.me\.$')) {
     $tmp = New-TemporaryFile
     try {
         @{ apiVersion = "v1"; kind = "ConfigMap"; metadata = @{ name = "coredns"; namespace = "kube-system" }; data = @{ Corefile = $updated } } |
             ConvertTo-Json -Depth 5 | Set-Content -Path $tmp -Encoding utf8
         Invoke-Checked "Add CoreDNS rewrite for s3.localtest.me" { kubectl apply -f $tmp }
         Invoke-Checked "Restart CoreDNS" { kubectl -n kube-system rollout restart deployment coredns }
+        Invoke-Checked "Wait for CoreDNS" { kubectl -n kube-system rollout status deployment coredns --timeout=120s }
     } finally {
         Remove-Item $tmp -Force
     }
@@ -130,9 +144,9 @@ if (-not (Test-Path $secretsFile)) {
 
 # ---- 5. app ----
 Invoke-Checked "Apply infra/k8s" { kubectl apply -k $K8s }
-Invoke-Checked "Wait for PostgreSQL" { kubectl -n mtk rollout status statefulset/postgres --timeout=180s }
+Invoke-Checked "Wait for PostgreSQL" { kubectl -n mtk rollout status statefulset/postgres --timeout=600s }
 foreach ($d in "redis", "s3", "mailpit") {
-    Invoke-Checked "Wait for $d" { kubectl -n mtk rollout status "deployment/$d" --timeout=180s }
+    Invoke-Checked "Wait for $d" { kubectl -n mtk rollout status "deployment/$d" --timeout=600s }
 }
 Invoke-Checked "Wait for the bucket" { kubectl -n mtk wait --for=condition=complete job/create-bucket --timeout=180s }
 foreach ($d in "backend", "worker", "frontend") {

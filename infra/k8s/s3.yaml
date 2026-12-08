@@ -29,7 +29,11 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: moto
-          image: motoserver/moto:5.0.28
+          image: motoserver/moto:5.2.6 # 5.0.x ignores response-content-disposition, so forced downloads failed
+          env:
+            # Without this, moto reads the "s3" in s3.localtest.me as a virtual-host bucket name and answers
+            # even ListBuckets with NoSuchBucket.
+            - { name: MOTO_S3_CUSTOM_ENDPOINTS, value: "http://s3.localtest.me:4566" }
           ports:
             - { containerPort: 5000, name: s3 }
           readinessProbe:

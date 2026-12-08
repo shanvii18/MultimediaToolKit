@@ -63,3 +63,6 @@ spec:
       resource:
         name: cpu
         target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 90 # ignore start-up CPU spikes (imports, migrations); scale on sustained load
