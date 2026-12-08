@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 
 from app.core.config import settings
@@ -83,7 +84,7 @@ class FFmpegAdapter:
             return found
 
         # 2. Windows registry PATH lookup (handles winget installations before full OS restart)
-        if os.name == "nt":
+        if sys.platform == "win32":  # (not os.name: mypy only narrows sys.platform, so CI on Linux type-checks)
             try:
                 import winreg
 
