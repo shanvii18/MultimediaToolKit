@@ -94,6 +94,8 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 120 # avoid flapping after a burst
+    scaleUp:
+      stabilizationWindowSeconds: 90 # ignore start-up CPU spikes (imports, migrations); scale on sustained load
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

@@ -361,6 +361,10 @@ instead of letting the server crash. See [docs/archive/DEPLOYMENT_PROGRESS.md](d
 HorizontalPodAutoscalers, PostgreSQL StatefulSet, Redis, an in-cluster S3 (moto) and Mailpit, under the
 *restricted* Pod Security Standard, then smoke-tests through the cluster. Details and design notes:
 [`infra/k8s/README.md`](infra/k8s/README.md). CI runs the same script on a GitHub runner (`k8s.yml`).
+Verified on a laptop (Docker Desktop, 3.7 GB for the cluster): every rollout ready and the smoke test passes
+(sign up → upload → convert → presigned download) in [`results/smoke_k8s.json`](results/smoke_k8s.json). Running it end to end found
+five bugs that `kubectl apply` alone never would (DNS rewrite, moto bucket addressing, forced downloads, HPA
+scale-out on start-up, PowerShell 5.1), listed in D50. With under 4 GB the pods are tight; give Docker 6 GB or more.
 
 ### Container images (GHCR) and Azure Container Apps
 - **Images:** pushing a tag `vX.Y.Z` runs [`release.yml`](.github/workflows/release.yml), which builds

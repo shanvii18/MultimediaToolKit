@@ -24,7 +24,7 @@ kubectl -n mtk get pods,hpa
 | `frontend` | Deployment + NodePort + HPA (1–3) | stateless | |
 | `postgres` | StatefulSet + 2 Gi PVC | 1 | swap for a managed database outside kind |
 | `redis` | Deployment | 1 | no volume: holds nothing durable |
-| `s3` | Deployment (moto) | 1 | in-memory S3 stand-in; `create-bucket` Job makes the bucket |
+| `s3` | Deployment (moto) | 1 | in-memory S3 stand-in; `create-bucket` Job makes the bucket. Restarting this pod loses the bucket: `kubectl -n mtk delete job create-bucket` and re-run the script |
 | `mailpit` | Deployment | 1 | dev SMTP |
 
 - **Why S3 even locally:** with files on a pod's disk, a second API replica could not serve files uploaded through the

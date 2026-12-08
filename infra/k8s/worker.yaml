@@ -73,3 +73,5 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300 # jobs are bursty: keep capacity for a few minutes
+    scaleUp:
+      stabilizationWindowSeconds: 90 # ignore start-up CPU spikes (imports, migrations); scale on sustained load
