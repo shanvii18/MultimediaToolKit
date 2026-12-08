@@ -218,7 +218,8 @@ GitHub Actions ([`.github/workflows`](.github/workflows)):
 - **Release** (`release.yml`, on `v*.*.*` tags): GHCR images with provenance attestations and Trivy scans.
 - **Deploy (Render)**: runs only after CI succeeds on a push to `main`. It calls the Render deploy hook
   (GitHub secret `RENDER_DEPLOY_HOOK_URL`) and waits for `/health`. `render.yaml` turns Render's own auto-deploy off,
-  so an untested commit never reaches production.
+  so an untested commit never reaches production. Without the secret (a fork or a fresh clone) the job logs a
+  warning and deploys nothing.
 
 ## Observability
 - **Logs:** one JSON object per line in production (`LOG_FORMAT=json`, readable text in development). Every line carries
