@@ -149,6 +149,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
 | Browser e2e (Playwright, Chromium) | **6/6** pass; **13/13** pages opened; 49.6% of the opened pages' own JS executed | `frontend/e2e` + `scripts/e2e_summary.mjs` |
 | Load test (Locust, 10 users, 2 min, 3 light conversions) | **108 conversions, 0 failed; 1,812 API requests, 0 failed**; job median 7.0–8.2 s under load (one embedded worker, so jobs queue) | `loadtest/locustfile.py` + `loadtest/summarise.py` |
+| Live site (Playwright in Chromium against Vercel + Render) | **5/5 pass**: sign up, convert, download, OCR, session reload, admin refused, all pages error-free | [`results/e2e_live.md`](results/e2e_live.md) |
 | Horizontal scaling (Compose, 30 users, 1 → 4 workers) | **75 → 256.5 jobs/min (3.4×), job p95 36.6 s → 8.6 s, 0 failed jobs** | [`loadtest/scaling.py`](results/scaling.md) |
 | Sign-in flow (through the `/api` proxy) | **15/15** security checks pass; median `/refresh` 18.8 ms, `/me` 16.7 ms, sign-in 82.2 ms (scrypt) | `scripts/check_auth_flow.py` |
 
