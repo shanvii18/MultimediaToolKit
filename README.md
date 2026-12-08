@@ -218,7 +218,8 @@ GitHub Actions ([`.github/workflows`](.github/workflows)):
   a smoke test through it.
 - **Release** (`release.yml`, on `v*.*.*` tags): GHCR images with provenance attestations and Trivy scans.
 - **Deploy (Render)**: runs only after CI succeeds on a push to `main`. It calls the Render deploy hook
-  (GitHub secret `RENDER_DEPLOY_HOOK_URL`) and waits for `/health`. `render.yaml` turns Render's own auto-deploy off,
+  (GitHub secret `RENDER_DEPLOY_HOOK_URL`) and waits until `/health/ready` reports **that commit** as running
+  (Render keeps the old version up while building, so plain `/health` would pass too early). `render.yaml` turns Render's own auto-deploy off,
   so an untested commit never reaches production. Without the secret (a fork or a fresh clone) the job logs a
   warning and deploys nothing.
 

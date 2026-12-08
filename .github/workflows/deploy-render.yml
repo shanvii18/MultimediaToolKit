@@ -45,15 +45,27 @@ jobs:
           fi
           curl -fsS -X POST "$HOOK" > /dev/null
           echo "Deploy triggered for commit ${{ github.event.workflow_run.head_sha || github.sha }}"
-      - name: Wait for the new version to be healthy
+      - name: Wait for the new version to be live
         if: env.HOOK != ''
+        env:
+          WANT: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          # Render Free builds take a few minutes; give it up to 15 minutes.
-          sleep 60
-          for i in $(seq 1 84); do
-            if curl -fsS --max-time 30 "$API/health" | grep -q '"ok"'; then
-              echo "healthy after ~$((60 + i * 10)) s"; exit 0
+          # Render keeps the old version serving while it builds, so "/health is ok" alone proves nothing.
+          # /health/ready reports the running commit (RENDER_GIT_COMMIT); wait until it is this one.
+          # Render Free builds take a few minutes; give it up to 20 minutes.
+          want="${WANT:0:12}"
+          running=""
+          for i in $(seq 1 120); do
+            body=$(curl -fsS --max-time 30 "$API/health/ready" || true)
+            running=$(echo "$body" | python3 -c 'import sys, json; print(json.load(sys.stdin).get("commit", ""))' 2>/dev/null || true)
+            if [ "$running" = "$want" ] && echo "$body" | grep -q '"status":"ok"'; then
+              echo "commit $want is live and ready after ~$((i * 10)) s"; exit 0
             fi
             sleep 10
           done
-          echo "::error::$API/health did not report ok within 15 minutes"; exit 1
+          if [ -z "$running" ]; then
+            # The platform did not expose a commit: fall back to plain health and say so.
+            echo "::warning::$API/health/ready reports no commit; checked health only, not that the new version is live."
+            curl -fsS --max-time 30 "$API/health" | grep -q '"ok"' && exit 0
+          fi
+          echo "::error::commit $want was not live within 20 minutes (running: ${running:-unknown})"; exit 1

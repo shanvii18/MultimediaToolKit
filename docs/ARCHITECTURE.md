@@ -1,7 +1,7 @@
 # Architecture
 
 How MultimediaToolKit is put together, why, and where to look in the code. Design decisions with their trade-offs
-are numbered in [DECISIONS.md](DECISIONS.md) (D1–D50); this document is the map.
+are numbered in [DECISIONS.md](DECISIONS.md) (D1–D51); this document is the map.
 
 ## 1. System overview
 

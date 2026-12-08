@@ -65,6 +65,17 @@ def test_readiness_reports_checks_and_engines():
     assert body["version"]
 
 
+def test_readiness_reports_the_deployed_commit(monkeypatch):
+    monkeypatch.delenv("GIT_COMMIT", raising=False)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0123456789abcdef0123")
+    assert client.get("/health/ready").json()["commit"] == "0123456789ab"
+    monkeypatch.setenv("GIT_COMMIT", "fedcba9876543210")
+    assert client.get("/health/ready").json()["commit"] == "fedcba987654"
+    monkeypatch.delenv("GIT_COMMIT")
+    monkeypatch.delenv("RENDER_GIT_COMMIT")
+    assert client.get("/health/ready").json()["commit"] == ""
+
+
 def test_metrics_expose_http_and_queue_series():
     client.get("/api/v1/conversions")  # generate at least one observed request
     text = client.get("/metrics").text
