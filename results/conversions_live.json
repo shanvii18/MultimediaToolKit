@@ -1,0 +1,728 @@
+{
+  "measured_at": "2026-12-09T20:25:24+00:00",
+  "api": "https://mtk-backend.onrender.com",
+  "machine": "Windows 10, Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "target_seconds": 5.0,
+  "repeat": 1,
+  "name": "conversions_live",
+  "modes_total": 46,
+  "modes_run": 41,
+  "modes_ok": 41,
+  "modes_within_target": 14,
+  "max_api_ms": 1001.5,
+  "rows": [
+    {
+      "conversion": "text_to_audio",
+      "mode": "speak",
+      "label": "Speak text",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 7.11,
+      "api_ms": 465.9,
+      "process_s": 6.34,
+      "total_s": 7.11,
+      "within_target": false,
+      "outputs": [
+        "speech.mp3"
+      ]
+    },
+    {
+      "conversion": "audio_to_text",
+      "mode": "transcribe",
+      "label": "Transcribe",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 9.29,
+      "api_ms": 618.6,
+      "process_s": 7.9,
+      "total_s": 9.29,
+      "within_target": false,
+      "outputs": [
+        "speech_transcript.txt",
+        "speech_subtitles.srt",
+        "speech_subtitles.vtt",
+        "speech_transcript.json"
+      ]
+    },
+    {
+      "conversion": "video_to_text",
+      "mode": "transcribe",
+      "label": "Transcribe speech",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 6.9,
+      "api_ms": 544.2,
+      "process_s": 5.76,
+      "total_s": 6.9,
+      "within_target": false,
+      "outputs": [
+        "talk_transcript.txt",
+        "talk_subtitles.srt",
+        "talk_subtitles.vtt",
+        "talk_transcript.json"
+      ]
+    },
+    {
+      "conversion": "video_to_audio",
+      "mode": "extract",
+      "label": "Extract audio",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 2.21,
+      "api_ms": 507.8,
+      "process_s": 1.39,
+      "total_s": 2.21,
+      "within_target": true,
+      "outputs": [
+        "talk_extracted.mp3"
+      ]
+    },
+    {
+      "conversion": "animation_to_text",
+      "mode": "extract",
+      "label": "Text & speech",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 6.28,
+      "api_ms": 687.8,
+      "process_s": 5.22,
+      "total_s": 6.28,
+      "within_target": false,
+      "outputs": [
+        "words_text.txt",
+        "words_analysis.json"
+      ]
+    },
+    {
+      "conversion": "animation_to_text",
+      "mode": "describe",
+      "label": "Describe visuals (AI)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.5,
+      "api_ms": 605.3,
+      "process_s": 2.32,
+      "total_s": 3.5,
+      "within_target": true,
+      "outputs": [
+        "words_description.txt",
+        "words_description.json"
+      ]
+    },
+    {
+      "conversion": "animation_to_audio",
+      "mode": "soundtrack",
+      "label": "Extract soundtrack",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.41,
+      "api_ms": 610.5,
+      "process_s": 2.1,
+      "total_s": 3.41,
+      "within_target": true,
+      "outputs": [
+        "talk_soundtrack.mp3"
+      ]
+    },
+    {
+      "conversion": "animation_to_audio",
+      "mode": "read_text",
+      "label": "Read on-screen text aloud",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 11.29,
+      "api_ms": 691.1,
+      "process_s": 9.61,
+      "total_s": 11.29,
+      "within_target": false,
+      "outputs": [
+        "words_read_text.txt",
+        "words_read_aloud.mp3"
+      ]
+    },
+    {
+      "conversion": "animation_to_audio",
+      "mode": "narrate",
+      "label": "Narrate visuals (AI)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 34.2,
+      "api_ms": 438.2,
+      "process_s": 33.07,
+      "total_s": 34.2,
+      "within_target": false,
+      "outputs": [
+        "words_description.txt",
+        "words_description.json",
+        "words_narration.mp3"
+      ]
+    },
+    {
+      "conversion": "text_to_image",
+      "mode": "ai",
+      "label": "AI image (FLUX.1-schnell)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.9,
+      "api_ms": 517.2,
+      "process_s": 3.21,
+      "total_s": 3.9,
+      "within_target": true,
+      "outputs": [
+        "text_ai_image.png"
+      ]
+    },
+    {
+      "conversion": "text_to_image",
+      "mode": "poster",
+      "label": "Typography poster",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.3,
+      "api_ms": 1001.5,
+      "process_s": 1.59,
+      "total_s": 3.3,
+      "within_target": true,
+      "outputs": [
+        "text_poster.png"
+      ]
+    },
+    {
+      "conversion": "text_to_video",
+      "mode": "slides",
+      "label": "Narrated typography scenes",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 18.09,
+      "api_ms": 502.2,
+      "process_s": 17.21,
+      "total_s": 18.09,
+      "within_target": false,
+      "outputs": [
+        "story_video.mp4",
+        "story_captions.srt"
+      ]
+    },
+    {
+      "conversion": "text_to_video",
+      "mode": "ai_video",
+      "label": "AI video generation (Wan 2.x)",
+      "run": false,
+      "state": "coming_soon",
+      "reason": ""
+    },
+    {
+      "conversion": "text_to_video",
+      "mode": "ai_scenes",
+      "label": "AI-illustrated scenes",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 25.9,
+      "api_ms": 601.2,
+      "process_s": 25.2,
+      "total_s": 25.9,
+      "within_target": false,
+      "outputs": [
+        "story_video.mp4",
+        "story_captions.srt"
+      ]
+    },
+    {
+      "conversion": "text_to_animation",
+      "mode": "kinetic",
+      "label": "Kinetic typography",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.8,
+      "api_ms": 603.6,
+      "process_s": 2.8,
+      "total_s": 3.8,
+      "within_target": true,
+      "outputs": [
+        "text_animation.gif"
+      ]
+    },
+    {
+      "conversion": "text_to_animation",
+      "mode": "ai_loop",
+      "label": "AI image loop",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 12.0,
+      "api_ms": 612.4,
+      "process_s": 10.49,
+      "total_s": 12.0,
+      "within_target": false,
+      "outputs": [
+        "text_animation.gif"
+      ]
+    },
+    {
+      "conversion": "audio_to_image",
+      "mode": "waveform",
+      "label": "Waveform art",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 3.9,
+      "api_ms": 602.9,
+      "process_s": 2.7,
+      "total_s": 3.9,
+      "within_target": true,
+      "outputs": [
+        "speech_waveform.png"
+      ]
+    },
+    {
+      "conversion": "audio_to_image",
+      "mode": "spectrogram",
+      "label": "Spectrogram",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 4.61,
+      "api_ms": 871.3,
+      "process_s": 3.63,
+      "total_s": 4.61,
+      "within_target": true,
+      "outputs": [
+        "speech_spectrogram.png"
+      ]
+    },
+    {
+      "conversion": "audio_to_image",
+      "mode": "ai_cover",
+      "label": "AI cover art",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 11.19,
+      "api_ms": 695.6,
+      "process_s": 7.81,
+      "total_s": 11.19,
+      "within_target": false,
+      "outputs": [
+        "speech_ai_cover.png"
+      ]
+    },
+    {
+      "conversion": "audio_to_video",
+      "mode": "visualizer",
+      "label": "Visualiser",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 14.02,
+      "api_ms": 537.6,
+      "process_s": 12.98,
+      "total_s": 14.02,
+      "within_target": false,
+      "outputs": [
+        "speech_visualizer.mp4"
+      ]
+    },
+    {
+      "conversion": "audio_to_video",
+      "mode": "ai_visualizer",
+      "label": "Visualiser on AI art",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 29.08,
+      "api_ms": 688.7,
+      "process_s": 27.79,
+      "total_s": 29.08,
+      "within_target": false,
+      "outputs": [
+        "speech_visualizer.mp4"
+      ]
+    },
+    {
+      "conversion": "audio_to_animation",
+      "mode": "waveform",
+      "label": "Waveform loop",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 11.11,
+      "api_ms": 420.0,
+      "process_s": 9.88,
+      "total_s": 11.11,
+      "within_target": false,
+      "outputs": [
+        "speech_waveform.gif"
+      ]
+    },
+    {
+      "conversion": "audio_to_animation",
+      "mode": "pulse",
+      "label": "Beat pulse",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 6.49,
+      "api_ms": 449.5,
+      "process_s": 5.26,
+      "total_s": 6.49,
+      "within_target": false,
+      "outputs": [
+        "speech_pulse.gif"
+      ]
+    },
+    {
+      "conversion": "audio_to_animation",
+      "mode": "ai_pulse",
+      "label": "AI art pulse",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 14.02,
+      "api_ms": 435.6,
+      "process_s": 13.37,
+      "total_s": 14.02,
+      "within_target": false,
+      "outputs": [
+        "speech_pulse.gif"
+      ]
+    },
+    {
+      "conversion": "image_to_text",
+      "mode": "ocr",
+      "label": "Extract text (OCR)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 6.18,
+      "api_ms": 679.5,
+      "process_s": 4.69,
+      "total_s": 6.18,
+      "within_target": false,
+      "outputs": [
+        "sign_text.txt",
+        "sign_ocr.json"
+      ]
+    },
+    {
+      "conversion": "image_to_text",
+      "mode": "describe",
+      "label": "Describe image (AI)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 2.6,
+      "api_ms": 520.6,
+      "process_s": 1.85,
+      "total_s": 2.6,
+      "within_target": true,
+      "outputs": [
+        "sign_description.txt"
+      ]
+    },
+    {
+      "conversion": "image_to_audio",
+      "mode": "read_aloud",
+      "label": "Read text aloud",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 8.9,
+      "api_ms": 600.7,
+      "process_s": 6.79,
+      "total_s": 8.9,
+      "within_target": false,
+      "outputs": [
+        "sign_read_text.txt",
+        "sign_read_aloud.mp3"
+      ]
+    },
+    {
+      "conversion": "image_to_audio",
+      "mode": "describe",
+      "label": "Describe in speech (AI)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 21.31,
+      "api_ms": 439.4,
+      "process_s": 20.26,
+      "total_s": 21.31,
+      "within_target": false,
+      "outputs": [
+        "sign_description.txt",
+        "sign_description.mp3"
+      ]
+    },
+    {
+      "conversion": "image_to_video",
+      "mode": "ken_burns",
+      "label": "Camera motion",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 5.2,
+      "api_ms": 406.2,
+      "process_s": 4.2,
+      "total_s": 5.2,
+      "within_target": false,
+      "outputs": [
+        "sign_video.mp4"
+      ]
+    },
+    {
+      "conversion": "image_to_video",
+      "mode": "ai_motion",
+      "label": "AI image-to-video (Wan 2.x)",
+      "run": false,
+      "state": "coming_soon",
+      "reason": ""
+    },
+    {
+      "conversion": "image_to_video",
+      "mode": "narrated",
+      "label": "AI-narrated",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 26.1,
+      "api_ms": 434.1,
+      "process_s": 24.77,
+      "total_s": 26.1,
+      "within_target": false,
+      "outputs": [
+        "sign_description.txt",
+        "sign_video.mp4"
+      ]
+    },
+    {
+      "conversion": "image_to_animation",
+      "mode": "loop",
+      "label": "Seamless motion loop",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 5.1,
+      "api_ms": 473.1,
+      "process_s": 4.13,
+      "total_s": 5.1,
+      "within_target": false,
+      "outputs": [
+        "sign_animation.gif"
+      ]
+    },
+    {
+      "conversion": "image_to_animation",
+      "mode": "ai_animate",
+      "label": "AI animation (AnimateDiff)",
+      "run": false,
+      "state": "coming_soon",
+      "reason": ""
+    },
+    {
+      "conversion": "video_to_image",
+      "mode": "frame",
+      "label": "Pick a frame",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 4.29,
+      "api_ms": 599.5,
+      "process_s": 2.41,
+      "total_s": 4.29,
+      "within_target": true,
+      "outputs": [
+        "talk_frame_0.00s.png"
+      ]
+    },
+    {
+      "conversion": "video_to_image",
+      "mode": "best_frame",
+      "label": "Best frame (auto)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 7.2,
+      "api_ms": 606.2,
+      "process_s": 5.5,
+      "total_s": 7.2,
+      "within_target": false,
+      "outputs": [
+        "talk_frame_3.59s.png"
+      ]
+    },
+    {
+      "conversion": "video_to_image",
+      "mode": "poster",
+      "label": "Poster / thumbnail",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 5.71,
+      "api_ms": 598.5,
+      "process_s": 3.89,
+      "total_s": 5.71,
+      "within_target": false,
+      "outputs": [
+        "talk_poster.png"
+      ]
+    },
+    {
+      "conversion": "video_to_image",
+      "mode": "ai_poster",
+      "label": "AI poster",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 10.7,
+      "api_ms": 708.9,
+      "process_s": 9.4,
+      "total_s": 10.7,
+      "within_target": false,
+      "outputs": [
+        "talk_poster.png"
+      ]
+    },
+    {
+      "conversion": "video_to_image",
+      "mode": "ai_restyle",
+      "label": "AI restyle (img2img)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 8.59,
+      "api_ms": 597.1,
+      "process_s": 6.8,
+      "total_s": 8.59,
+      "within_target": false,
+      "outputs": [
+        "talk_ai_restyled.png"
+      ]
+    },
+    {
+      "conversion": "video_to_animation",
+      "mode": "clip",
+      "label": "Clip to animation",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 7.6,
+      "api_ms": 705.7,
+      "process_s": 6.08,
+      "total_s": 7.6,
+      "within_target": false,
+      "outputs": [
+        "talk_animation.gif"
+      ]
+    },
+    {
+      "conversion": "video_to_animation",
+      "mode": "ai_stylize",
+      "label": "AI video-to-animation (AnimateDiff)",
+      "run": false,
+      "state": "coming_soon",
+      "reason": ""
+    },
+    {
+      "conversion": "animation_to_image",
+      "mode": "best_frame",
+      "label": "Best frame",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 2.2,
+      "api_ms": 599.3,
+      "process_s": 0.4,
+      "total_s": 2.2,
+      "within_target": true,
+      "outputs": [
+        "words_best_frame.png"
+      ]
+    },
+    {
+      "conversion": "animation_to_image",
+      "mode": "poster",
+      "label": "Poster",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 2.31,
+      "api_ms": 701.2,
+      "process_s": 0.59,
+      "total_s": 2.31,
+      "within_target": true,
+      "outputs": [
+        "words_poster.png"
+      ]
+    },
+    {
+      "conversion": "animation_to_image",
+      "mode": "contact_sheet",
+      "label": "Contact sheet",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 2.29,
+      "api_ms": 690.9,
+      "process_s": 0.4,
+      "total_s": 2.29,
+      "within_target": true,
+      "outputs": [
+        "words_contact_sheet.png"
+      ]
+    },
+    {
+      "conversion": "animation_to_image",
+      "mode": "ai_restyle",
+      "label": "AI restyle (img2img)",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 5.9,
+      "api_ms": 607.3,
+      "process_s": 3.9,
+      "total_s": 5.9,
+      "within_target": false,
+      "outputs": [
+        "words_ai_restyled.png"
+      ]
+    },
+    {
+      "conversion": "animation_to_video",
+      "mode": "convert",
+      "label": "Convert",
+      "run": true,
+      "ok": true,
+      "runs": 1,
+      "first_s": 1.9,
+      "api_ms": 438.8,
+      "process_s": 1.27,
+      "total_s": 1.9,
+      "within_target": true,
+      "outputs": [
+        "words_video.mp4"
+      ]
+    },
+    {
+      "conversion": "animation_to_video",
+      "mode": "ai_interpolate",
+      "label": "AI frame interpolation (RIFE)",
+      "run": false,
+      "state": "coming_soon",
+      "reason": ""
+    }
+  ]
+}

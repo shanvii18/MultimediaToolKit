@@ -147,6 +147,72 @@ VISUALIZERS = {
 }
 
 
+def _visualizer_graph(style: str, size: tuple[int, int], fps: int, pad: bool = True) -> str:
+    """Filter graph: audio input 0 drawn over still image input 1, ending in [out] (yuv420p).
+
+    ``pad`` extends the audio with silence so the picture never ends before the soundtrack (video); an
+    animation reads a bounded audio segment and needs the graph to end, so palettegen can run."""
+    a = "[0:a]apad," if pad else "[0:a]"
+    w, h = size
+    # Render the visualiser at half resolution and upscale: ~4x less memory/CPU (small servers).
+    vw, vh = max(2, (w // 2) // 2 * 2), max(2, (h // 2) // 2 * 2)
+    style = style if style in VISUALIZERS else "waves"
+    viz = VISUALIZERS[style].format(w=vw, h=vh, fps=fps)
+    bg = f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+    if style == "spectrum":
+        return (
+            f"{a}{viz},fps={fps},scale={w}:{h}:flags=bilinear,format=rgb24[v];"
+            f"{bg},fps={fps},format=rgb24[bg];[bg][v]blend=all_mode=screen,format=yuv420p[out]"
+        )
+    return (
+        f"{a}{viz},scale={w}:{h}:flags=bilinear,format=yuva420p[v];"
+        f"{bg},format=yuv420p[bg];[bg][v]overlay=format=yuv420,format=yuv420p[out]"
+    )
+
+
+def visualizer_animation(
+    audio_path: str,
+    background_path: str,
+    out_path: str,
+    fmt: str = "gif",
+    style: str = "waves",
+    size: tuple[int, int] = (480, 480),
+    fps: int = 12,
+    start: float = 0.0,
+    seconds: float = 6.0,
+) -> None:
+    """Visualiser straight to a looping GIF/WebP in ONE FFmpeg run (no intermediate MP4 to encode and decode)."""
+    graph = _visualizer_graph(style, size, fps, pad=False)
+    if fmt == "webp":
+        codec = ["-map", "[out]", "-c:v", "libwebp", "-lossless", "0", "-q:v", "75"]
+    else:
+        graph += ";[out]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4[gif]"
+        codec = ["-map", "[gif]"]
+    args = [
+        *(["-ss", f"{start:.3f}"] if start else []),
+        "-t",
+        f"{seconds:.3f}",
+        "-i",
+        audio_path,
+        "-loop",
+        "1",
+        "-framerate",
+        str(fps),
+        "-t",
+        f"{seconds:.3f}",  # the still image input sets the length, so palettegen sees the end of the stream
+        "-i",
+        background_path,
+        "-filter_complex",
+        graph,
+        *codec,
+        "-loop",
+        "0",
+        "-an",
+        out_path,
+    ]
+    ffmpeg_adapter.run_ffmpeg(args, out_path, error_hint="Make sure the file contains an audio track.")
+
+
 def visualizer_video(
     audio_path: str,
     background_path: str,
@@ -158,22 +224,7 @@ def visualizer_video(
 ) -> None:
     """Audio-reactive visualiser over a still background, with the original audio."""
     size, fps = fast_size(size, fps)
-    w, h = size
-    # Render the visualiser at half resolution and upscale: ~4x less memory/CPU (small servers).
-    vw, vh = max(2, (w // 2) // 2 * 2), max(2, (h // 2) // 2 * 2)
-    style = style if style in VISUALIZERS else "waves"
-    viz = VISUALIZERS[style].format(w=vw, h=vh, fps=fps)
-    bg = f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
-    if style == "spectrum":
-        graph = (
-            f"[0:a]apad,{viz},fps={fps},scale={w}:{h}:flags=bilinear,format=rgb24[v];"
-            f"{bg},fps={fps},format=rgb24[bg];[bg][v]blend=all_mode=screen,format=yuv420p[out]"
-        )
-    else:
-        graph = (
-            f"[0:a]apad,{viz},scale={w}:{h}:flags=bilinear,format=yuva420p[v];"
-            f"{bg},format=yuv420p[bg];[bg][v]overlay=format=yuv420,format=yuv420p[out]"
-        )
+    graph = _visualizer_graph(style, size, fps)
     # The output length is set explicitly with -t. Ending the graph early (blend/overlay
     # shortest=1 or -shortest) makes FFmpeg 7+ abort with a spurious ENOMEM at teardown.
     length = min(max_seconds or 1e9, media_duration(audio_path) or 600.0)

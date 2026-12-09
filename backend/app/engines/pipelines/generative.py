@@ -426,18 +426,17 @@ def audio_to_animation(ctx: JobContext) -> None:
         bg = gfx.gradient(size, *gfx.palette_for(stem)[:2])
         bg_path = ctx.tmp("bg.png")
         bg.save(bg_path)
-        clip = ctx.tmp("viz.mp4")
-        motion.visualizer_video(
+        motion.visualizer_animation(
             path,
             bg_path,
-            clip,
+            out,
+            fmt=fmt,
             style=ctx.params.get("visual_style", "waves"),
             size=size,
-            fps=15,
-            max_seconds=start + seconds,
+            fps=12,
+            start=start,
+            seconds=seconds,
         )
-        ctx.progress(70, "Encoding animation")
-        motion.encode_animation(clip, out, fmt=fmt, fps=12, width=size[0], start=start, duration=seconds)
         ctx.add_output(
             out,
             f"{stem}_waveform.{fmt}",
