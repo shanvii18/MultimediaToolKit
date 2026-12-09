@@ -76,10 +76,17 @@ def _ai_image(ctx: JobContext, prompt: str, size: tuple[int, int], name: str) ->
         ) from exc
 
 
-def _ai_describe(ctx: JobContext, image: Image.Image) -> str:
+# Spoken modes ask for a short description: speech synthesis time and the narrated video's length grow with
+# every sentence (a 5-sentence description took ~18 s to speak on the live server).
+SPOKEN_DESCRIPTION = "Describe this image in 2 short sentences (at most 40 words) for someone listening."
+
+
+def _ai_describe(ctx: JobContext, image: Image.Image, instruction: str | None = None) -> str:
     buf = io.BytesIO()
     image.convert("RGB").save(buf, "JPEG", quality=90)
     try:
+        if instruction:
+            return ai_provider.describe_image(buf.getvalue(), instruction)
         return ai_provider.describe_image(buf.getvalue())
     except AIProviderError as e:
         raise ConversionError(str(e), code="AI_PROVIDER_ERROR") from e
@@ -520,7 +527,7 @@ def image_to_video(ctx: JobContext) -> None:
     meta = {"engine": "FFmpeg Ken Burns", "motion": ctx.params.get("motion", "zoom_in"), "ai_generated": False}
     if ctx.mode == "narrated":
         ctx.progress(15, "Describing image with AI")
-        description = _ai_describe(ctx, img)
+        description = _ai_describe(ctx, img, SPOKEN_DESCRIPTION)
         ctx.progress(40, "Narrating description")
         audio = ctx.tmp("narration.wav")
         seconds = tts_adapter.synthesize_to_wav(description, audio, voice=ctx.params.get("voice", "af_heart")) + 0.6
@@ -726,7 +733,7 @@ def describe_image_to_audio(ctx: JobContext) -> None:
     if getattr(img, "is_animated", False):
         img.seek(0)
     ctx.progress(15, "Describing image with AI")
-    text = _ai_describe(ctx, img)
+    text = _ai_describe(ctx, img, SPOKEN_DESCRIPTION)
     stem = stem_of(source.filename, "image")
     ctx.add_text_output(
         text + "\n",
@@ -750,7 +757,10 @@ def describe_animation(ctx: JobContext, speak: bool) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=len(frames) or 1) as pool:
-        descriptions = list(pool.map(lambda item: _ai_describe(ctx, item[1]), frames))
+        instruction = (
+            "Describe this frame in one short sentence (at most 20 words) for someone listening." if speak else None
+        )
+        descriptions = list(pool.map(lambda item: _ai_describe(ctx, item[1], instruction), frames))
     parts = [(ts, d) for (ts, _), d in zip(frames, descriptions, strict=True)]
     ctx.progress(75, "Frames described")
     text = "\n".join(f"[{ts:.2f}s] {d}" for ts, d in parts)
