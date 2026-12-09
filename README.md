@@ -145,6 +145,7 @@ script to refresh it. Machine: a 15 W laptop CPU (Intel i5-1235U, no GPU), so a 
 | Conversion modes that work | **27/27** runnable local modes succeed end to end through the API | `scripts/bench_conversions.py` |
 | Within 5 s (click → result, warm) | **25/27**; over: `text_to_audio/speak` 5.22 s, `text_to_video/slides` 6.42 s (local Kokoro TTS on CPU) | `scripts/bench_conversions.py` |
 | API response (`POST /jobs`) | slowest 79.7 ms (work runs in the worker, never in the request) | `scripts/bench_conversions.py` |
+| Live site, every mode (Render Free: 0.1 CPU, 512 MB) | **40/41 runnable modes succeed** (the one failure was Cloudflare's free daily AI allowance, used up by repeated benchmark runs); on-server modes: median **5.3 s** click → result, 13/27 within 5 s, 23/27 within 10 s; hosted-AI modes: median 15.7 s | [`results/conversions_live.md`](results/conversions_live.md) (`--name conversions_live`) |
 | Result cache | identical request answered in ~0.012–0.032 s; up to **159.1×** faster | `scripts/bench_cache.py` |
 | Thumbnail pipeline (S3 → SQS → handler, moto) | thumbnail ready a median 0.45 s after upload (5/5, 320 px) | `scripts/check_thumbnail_flow.py` |
 | Browser e2e (Playwright, Chromium) | **6/6** pass; **13/13** pages opened; 49.6% of the opened pages' own JS executed | `frontend/e2e` + `scripts/e2e_summary.mjs` |
