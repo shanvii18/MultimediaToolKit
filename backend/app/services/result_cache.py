@@ -9,8 +9,10 @@ assets, so the client sees a normal job and the worker does no work. The databas
 source of truth: a hit is only used when the source job still succeeded and all its output files
 still exist; otherwise the entry is dropped and the job is processed normally.
 
-Redis is an optimisation, never a dependency: when it is not configured or unreachable the cache
-is skipped (after a failed connection it is retried at most every ``_RETRY_SECONDS``).
+Redis is an optimisation, never a dependency: when it is not configured or unreachable the lookup
+falls back to the jobs table (``jobs.cache_key`` is stored on every job), so single-service hosts
+without Redis (Render Free) still answer repeated requests instantly. A failed Redis connection is
+retried at most every ``_RETRY_SECONDS``.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from app.core.observability import CACHE_EVENTS
 
 if TYPE_CHECKING:
     from redis import Redis
+    from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +90,39 @@ def lookup(key: str, client: Redis | None = None) -> str | None:
     if value is None:
         return None
     return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def find(db: Session, key: str, user_id: str | None) -> str | None:
+    """Redis when it is in use (authoritative), otherwise the jobs table."""
+    client = _redis()
+    if client is not None:
+        return lookup(key, client)
+    return lookup_db(db, key, user_id)
+
+
+def lookup_db(db: Session, key: str, user_id: str | None) -> str | None:
+    """Most recent succeeded job of ``user_id`` with this key inside the TTL (fallback when Redis is absent)."""
+    from datetime import timedelta
+
+    from app.core.clock import utcnow
+    from app.models.entities import Job
+
+    try:
+        row = (
+            db.query(Job.id)
+            .filter(
+                Job.user_id == user_id,
+                Job.cache_key == key,
+                Job.status == "succeeded",
+                Job.completed_at >= utcnow() - timedelta(seconds=settings.RESULT_CACHE_TTL_SECONDS),
+            )
+            .order_by(Job.completed_at.desc())
+            .first()
+        )
+    except Exception:  # noqa: BLE001 - the cache must never break job submission
+        logger.warning("Result cache database lookup failed.", exc_info=True)
+        return None
+    return row[0] if row else None
 
 
 def remember(key: str | None, job_id: str, client: Redis | None = None) -> bool:

@@ -47,6 +47,8 @@ export default function ConversionWorkspacePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Load the conversion spec from the backend registry
@@ -59,12 +61,16 @@ export default function ConversionWorkspacePage() {
           setLoadError(`Unknown conversion "${conversionId}".`);
           return;
         }
-        // Generative AI first (and selected by default), then local models, then plain CPU tools;
-        // modes that cannot run right now go last.
+        // Fast on-server modes first (and selected by default): they finish in seconds and never depend on
+        // an AI provider's quota. Hosted-AI modes follow, except for Text -> Image, where an AI picture is
+        // what people come for. Modes that cannot run right now go last.
         const runnable = (s: string) => s === "available" || s === "temporarily_unavailable";
+        const aiFirst = found.id === "text_to_image";
+        const kindRank = (kind: string) =>
+          kind === "ai_provider" ? (aiFirst ? 0 : 2) : kind === "ai_local" ? 1 : aiFirst ? 2 : 0;
         const rank = (m: (typeof found.modes)[number]) =>
-          (runnable(m.status) ? 0 : m.status === "coming_soon" ? 20 : 10) +
-          (m.kind === "ai_provider" ? 0 : m.kind === "ai_local" ? 1 : 2);
+          (m.status === "available" ? 0 : runnable(m.status) ? 5 : m.status === "coming_soon" ? 20 : 10) +
+          kindRank(m.kind);
         found.modes = [...found.modes].sort((x, y) => rank(x) - rank(y));
         setConversion(found);
         setValues(initialValues(found));
@@ -84,6 +90,11 @@ export default function ConversionWorkspacePage() {
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  // Stop the elapsed-time clock when the job finishes
+  useEffect(() => {
+    if (job && TERMINAL.has(job.status)) setFinishedAt((t) => t ?? Date.now());
+  }, [job]);
 
   // Poll the running job
   useEffect(() => {
@@ -130,11 +141,13 @@ export default function ConversionWorkspacePage() {
     if (!conversion || !mode) return;
     setError(null);
     setJob(null);
+    setFinishedAt(null);
     if (needsFile && !file) {
       setError("Choose an input file first.");
       return;
     }
     setSubmitting(true);
+    setStartedAt(Date.now());
     try {
       const inputIds: string[] = [];
       if (file && allowsFile) {
@@ -381,7 +394,21 @@ export default function ConversionWorkspacePage() {
                   style={{ width: `${job.status === "failed" ? 100 : job.progress}%` }}
                 />
               </div>
-              {job.progress_message && <p className="text-xs text-slate-400">{job.progress_message}</p>}
+              {job.status === "queued" && (job.jobs_ahead ?? 0) > 0 ? (
+                <p className="text-xs text-amber-300">
+                  Waiting in line: {job.jobs_ahead} conversion{job.jobs_ahead === 1 ? "" : "s"} ahead of yours on
+                  this free server. It starts automatically.
+                </p>
+              ) : (
+                job.progress_message && <p className="text-xs text-slate-400">{job.progress_message}</p>
+              )}
+              {startedAt !== null && (
+                <p className="text-[11px] text-slate-500" data-testid="elapsed">
+                  {TERMINAL.has(job.status) && finishedAt !== null
+                    ? `Took ${((finishedAt - startedAt) / 1000).toFixed(1)} s`
+                    : `${Math.round((Date.now() - startedAt) / 1000)} s elapsed`}
+                </p>
+              )}
             </div>
           )}
 

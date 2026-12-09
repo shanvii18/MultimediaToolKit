@@ -124,5 +124,7 @@ export interface Job {
   completed_at?: string;
   /** Set when the server reused the result of an identical earlier job (result cache). */
   cached_from?: string | null;
+  /** While queued: jobs the server will process before this one. */
+  jobs_ahead?: number | null;
   outputs?: JobOutput[];
 }

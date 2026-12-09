@@ -81,4 +81,6 @@ class JobResponse(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
     cached_from: str | None = None  # set when the result was reused from an identical earlier job
+    # While queued: how many jobs (anyone's) will be processed before this one. None once it has started.
+    jobs_ahead: int | None = None
     outputs: list[JobOutputResponse] = []

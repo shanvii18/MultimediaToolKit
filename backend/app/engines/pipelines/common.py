@@ -165,11 +165,20 @@ def ocr_frames(ctx: JobContext, frames: list, start: float, end: float) -> list[
     """OCR each sampled frame; return de-duplicated text blocks with their first timestamp."""
     language = ctx.params.get("ocr_language", "eng")
     _require_ocr_language(language)
+    # Frames that look the same as one already kept carry the same text: drop them, then read all the
+    # remaining frames in one Tesseract run (see ocr_adapter.ocr_many).
+    kept: list = []
+    thumbs: list = []
+    for ts, frame in frames:
+        thumb = _thumb(frame)
+        if not any(_same_picture(thumb, other) for other in thumbs):
+            thumbs.append(thumb)
+            kept.append((ts, frame))
+    ctx.progress(start, f"Reading on-screen text ({len(kept)} distinct frame{'s' if len(kept) != 1 else ''})")
+    results = ocr_adapter.ocr_many([frame for _, frame in kept], language=language, layout="sparse")
     seen = set()
     blocks = []
-    report = ctx.sub_progress(start, end, "Reading on-screen text")
-    for i, (ts, frame) in enumerate(frames):
-        result = ocr_adapter.ocr(frame, language=language, layout="sparse")
+    for (ts, _), result in zip(kept, results, strict=True):
         normalized = " ".join(result.text.split()).lower()
         alnum = sum(ch.isalnum() for ch in normalized)
         confident = result.mean_confidence is None or result.mean_confidence >= 45
@@ -177,8 +186,19 @@ def ocr_frames(ctx: JobContext, frames: list, start: float, end: float) -> list[
         if result.text and alnum >= 3 and confident and normalized not in seen:
             seen.add(normalized)
             blocks.append({"timestamp": ts, "text": result.text, "confidence": result.mean_confidence})
-        report((i + 1) / max(1, len(frames)))
+    ctx.progress(end, "On-screen text read")
     return blocks
+
+
+def _thumb(frame):  # noqa: ANN001, ANN202 - PIL image in, PIL image out
+    return frame.convert("L").resize((48, 48))
+
+
+def _same_picture(a, b, tolerance: float = 3.0) -> bool:  # noqa: ANN001
+    """True when two 48x48 grayscale thumbnails differ by less than ``tolerance`` levels on average."""
+    from PIL import ImageChops, ImageStat
+
+    return ImageStat.Stat(ImageChops.difference(a, b)).mean[0] < tolerance
 
 
 def ensure_dir(path: str) -> str:

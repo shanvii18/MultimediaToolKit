@@ -745,10 +745,14 @@ def describe_animation(ctx: JobContext, speak: bool) -> None:
     stem = stem_of(source.filename, "animation")
     ctx.progress(10, "Sampling key frames")
     frames = sample_frames(ctx, path, 3)
-    parts = []
-    for i, (ts, frame) in enumerate(frames):
-        ctx.progress(20 + i * 20, f"Describing frame {i + 1}/{len(frames)} with AI")
-        parts.append((ts, _ai_describe(ctx, frame)))
+    ctx.progress(20, f"Describing {len(frames)} key frames with AI")
+    # The provider calls are network-bound: run them together (wall time of ~1 call instead of 3).
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=len(frames) or 1) as pool:
+        descriptions = list(pool.map(lambda item: _ai_describe(ctx, item[1]), frames))
+    parts = [(ts, d) for (ts, _), d in zip(frames, descriptions, strict=True)]
+    ctx.progress(75, "Frames described")
     text = "\n".join(f"[{ts:.2f}s] {d}" for ts, d in parts)
     ctx.add_text_output(
         text + "\n",

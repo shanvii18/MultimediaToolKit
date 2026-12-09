@@ -56,7 +56,8 @@ MultimediaToolKit uses the open-source software listed below. Each component rem
 | Model | Licence | Used for |
 |---|---|---|
 | FLUX.1-schnell (Black Forest Labs) | Apache-2.0 | Text→image in AI modes |
-| LLaVA-1.5-7B (via Cloudflare Workers AI) | Llama 2 Community License | Image description (Cloudflare provider) |
+| FLUX.2 [klein] 4B (Black Forest Labs, via Cloudflare Workers AI) | Black Forest Labs model licence (see the Cloudflare model page) | AI restyle (image editing from a reference image) |
+| Moondream 3.1 (via Cloudflare Workers AI) | Moondream model licence 1.0 (moondream.ai/licenses/model/1.0) | Image description fallback (Cloudflare provider) |
 | BLIP image captioning large (Salesforce) | BSD-3-Clause | Image description (Hugging Face provider) |
 
 Provider terms of service (Cloudflare, Hugging Face) apply to those requests. AI outputs are marked `ai_generated: true`.

@@ -383,7 +383,7 @@ class AIProvider:
         if reason:
             raise AIProviderError(gemini_error or reason)
         self.last_caption_engine = (
-            f"LLaVA ({settings.CLOUDFLARE_CAPTION_MODEL}, Cloudflare)"
+            f"{settings.CLOUDFLARE_CAPTION_MODEL.rsplit('/', 1)[-1]} (Cloudflare)"
             if self.provider == "cloudflare"
             else f"{settings.HF_CAPTION_MODEL} (Hugging Face)"
         )
@@ -393,14 +393,24 @@ class AIProvider:
                     f"https://api.cloudflare.com/client/v4/accounts/{settings.CLOUDFLARE_ACCOUNT_ID}"
                     f"/ai/run/{settings.CLOUDFLARE_CAPTION_MODEL}"
                 )
+                if "moondream" in settings.CLOUDFLARE_CAPTION_MODEL:
+                    # Moondream: image as a base64 data URI; "caption" task returns result.caption.
+                    body: dict[str, Any] = {
+                        "task": "caption",
+                        "image": f"data:{_sniff_mime(image_bytes)};base64,{base64.b64encode(image_bytes).decode()}",
+                        "caption_length": "normal",
+                    }
+                else:  # older LLaVA-style schema (byte array + prompt), if configured explicitly
+                    body = {"image": list(image_bytes), "prompt": instruction, "max_tokens": 300}
                 res = self._post(
                     client,
                     url,
                     "Image description",
                     headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"},
-                    json={"image": list(image_bytes), "prompt": instruction, "max_tokens": 300},
+                    json=body,
                 )
-                text = ((res.json().get("result") or {}).get("description") or "").strip()
+                result = res.json().get("result") or {}
+                text = (result.get("caption") or result.get("answer") or result.get("description") or "").strip()
             else:
                 url = f"{settings.HF_INFERENCE_BASE_URL.rstrip('/')}/{settings.HF_CAPTION_MODEL}"
                 res = self._post(
@@ -425,7 +435,13 @@ class AIProvider:
 
     # ---------------- image -> image (restyle) ----------------
     def transform_image(self, image_bytes: bytes, prompt: str, strength: float = 0.6) -> bytes:
-        """Restyle an image with a text prompt (img2img, DreamShaper 8 LCM on Cloudflare Workers AI)."""
+        """Restyle an image with a text prompt on Cloudflare Workers AI.
+
+        Default model: FLUX.2 [klein] 4B, which edits from a reference image (multipart form:
+        ``prompt`` + ``input_image_0``). DreamShaper 8 LCM, the earlier img2img model, was
+        deprecated by Cloudflare on 2026-11-20 and now answers HTTP 410. Models that take the
+        older JSON ``image``/``strength`` schema still work if configured explicitly.
+        """
         reason = self.img2img_availability()
         if reason:
             raise AIProviderError(reason)
@@ -434,37 +450,57 @@ class AIProvider:
             raise AIProviderError("A style prompt is required.")
         from PIL import Image
 
+        model = settings.CLOUDFLARE_IMG2IMG_MODEL
         img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        img.thumbnail((512, 512))  # SD 1.5 works at ~512 px; keeps the request small
-        buf = io.BytesIO()
+        img.thumbnail((512, 512))  # small request; FLUX.2 reference images are capped at 512 px
         if min(img.size) < 256:  # model minimum; upscale keeping the aspect ratio
             k = 256 / min(img.size)
             img = img.resize((round(img.width * k), round(img.height * k)))
-        img = img.resize((img.width // 8 * 8, img.height // 8 * 8))  # model needs sizes divisible by 8
+        img = img.resize((img.width // 16 * 16, img.height // 16 * 16))  # both model families accept /16
+        buf = io.BytesIO()
         img.save(buf, "PNG")
-        # The UI slider is 0.2-0.9; this model already repaints heavily at 0.5, so map it to 0.1-0.5
-        # (measured: 0.3 keeps the composition, 0.9 ignores the source entirely).
         s = max(0.2, min(0.9, float(strength)))
-        effective = round(0.1 + (s - 0.2) * (0.4 / 0.7), 3)
-        url = (
-            f"https://api.cloudflare.com/client/v4/accounts/{settings.CLOUDFLARE_ACCOUNT_ID}"
-            f"/ai/run/{settings.CLOUDFLARE_IMG2IMG_MODEL}"
-        )
+        auth = {"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"}
         with self._client() as client:
-            res = self._post(
-                client,
-                url,
-                "AI restyle",
-                headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"},
-                json={
-                    "prompt": prompt,
-                    "image": list(buf.getvalue()),
-                    "strength": effective,
-                    "width": img.width,
-                    "height": img.height,
-                    "num_steps": 20,
-                },
-            )
+            if "flux-2" in model:
+                # No strength parameter: express it in the instruction instead.
+                how = (
+                    "Keep the same composition, subjects and layout; change only the style."
+                    if s < 0.45
+                    else (
+                        "Keep the main subject recognisable but reinterpret the scene freely."
+                        if s < 0.7
+                        else "Use the image only as loose inspiration."
+                    )
+                )
+                res = self._post(
+                    client,
+                    self._cf_url(model),
+                    "AI restyle",
+                    headers=auth,
+                    data={
+                        "prompt": f"Restyle this image: {prompt}. {how}",
+                        "width": str(img.width),
+                        "height": str(img.height),
+                    },
+                    files={"input_image_0": ("input.png", buf.getvalue(), "image/png")},
+                )
+            else:
+                # Legacy SD-style img2img: map the 0.2-0.9 UI slider to 0.1-0.5 (0.9 ignores the source).
+                res = self._post(
+                    client,
+                    self._cf_url(model),
+                    "AI restyle",
+                    headers=auth,
+                    json={
+                        "prompt": prompt,
+                        "image": list(buf.getvalue()),
+                        "strength": round(0.1 + (s - 0.2) * (0.4 / 0.7), 3),
+                        "width": img.width,
+                        "height": img.height,
+                        "num_steps": 20,
+                    },
+                )
         if res.headers.get("content-type", "").startswith("image/"):
             return self._valid_image(res.content, "AI restyle")
         image_b64 = ((res.json() or {}).get("result") or {}).get("image")
