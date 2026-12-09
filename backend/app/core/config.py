@@ -164,6 +164,8 @@ class Settings(BaseSettings):
     # "huggingface": Hugging Face Inference (needs an access token).
     AI_PROVIDER: str = "none"
     AI_TIMEOUT_SECONDS: int = 120
+    # One retry after this pause when Gemini answers 429/5xx (its free tier limits requests per minute).
+    AI_RETRY_PAUSE_SECONDS: float = 3.0
     CLOUDFLARE_ACCOUNT_ID: str = ""
     CLOUDFLARE_API_TOKEN: str = ""
     CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-1-schnell"

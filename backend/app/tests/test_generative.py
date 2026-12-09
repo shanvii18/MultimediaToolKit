@@ -684,3 +684,30 @@ def test_caption_available_with_gemini_only(monkeypatch):
     assert st["ai_caption"] is None and st["ai_image"] is not None  # describe works, image generation does not
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     engine_status(refresh=True)
+
+
+def test_gemini_rate_limit_is_retried_once(monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, json={"error": {"message": "per-minute quota"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "a red square."}]}}]})
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "gk")
+    monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(handler))
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(buf, "JPEG")
+    assert ai_provider.describe_image(buf.getvalue()) == "A red square."
+    assert len(calls) == 2
+
+
+def test_caption_text_is_found_in_any_known_field():
+    from app.adapters.ai_provider import _first_text
+
+    assert _first_text({"caption": " a dog "}) == "a dog"
+    assert _first_text({"answer": "a cat"}) == "a cat"
+    assert _first_text("plain") == "plain"
+    assert _first_text({"response": {"caption": "nested"}}) == "nested"
+    assert _first_text({"caption": ""}) == "" and _first_text(None) == ""

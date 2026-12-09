@@ -34,6 +34,33 @@ class AIProviderError(RuntimeError):
     pass
 
 
+def _retryable(message: str) -> bool:
+    """Rate limits and server errors are worth one retry; bad credentials or bad input are not."""
+    return "rate limit" in message or "HTTP 5" in message or "did not answer" in message
+
+
+def _first_text(result: Any) -> str:
+    """The description from a caption model's ``result``: a string, or the first non-empty text field
+    (``caption`` for Moondream, ``answer`` for its query task, ``description`` for LLaVA, ``response``)."""
+    if isinstance(result, str):
+        return result.strip()
+    if isinstance(result, dict):
+        for key in ("caption", "answer", "description", "response", "text"):
+            value = result.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            if isinstance(value, dict | list):
+                nested = _first_text(value)
+                if nested:
+                    return nested
+    if isinstance(result, list):
+        for item in result:
+            nested = _first_text(item)
+            if nested:
+                return nested
+    return ""
+
+
 def _sniff_mime(data: bytes) -> str:
     if data[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
@@ -348,7 +375,9 @@ class AIProvider:
         self, image_bytes: bytes, instruction: str = "Describe this image in detail in 3-5 sentences."
     ) -> str:
         gemini_error = None
-        if self.gemini_enabled():
+        for attempt in range(2 if self.gemini_enabled() else 0):
+            if attempt:  # the free tier has a per-minute limit: one short pause, then one retry
+                time.sleep(settings.AI_RETRY_PAUSE_SECONDS)
             try:
                 with self._client() as client:
                     parts = self._gemini(
@@ -377,8 +406,11 @@ class AIProvider:
                     text = text[:1500]
                     return text[0].upper() + text[1:]
                 gemini_error = "Gemini returned no description."
+                break
             except AIProviderError as e:
                 gemini_error = str(e)
+                if not _retryable(gemini_error):
+                    break
         reason = self.availability()
         if reason:
             raise AIProviderError(gemini_error or reason)
@@ -387,6 +419,7 @@ class AIProvider:
             if self.provider == "cloudflare"
             else f"{settings.HF_CAPTION_MODEL} (Hugging Face)"
         )
+        raw_body = ""
         with self._client() as client:
             if self.provider == "cloudflare":
                 url = (
@@ -409,8 +442,8 @@ class AIProvider:
                     headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"},
                     json=body,
                 )
-                result = res.json().get("result") or {}
-                text = (result.get("caption") or result.get("answer") or result.get("description") or "").strip()
+                raw_body = res.text[:200]
+                text = _first_text(res.json().get("result"))
             else:
                 url = f"{settings.HF_INFERENCE_BASE_URL.rstrip('/')}/{settings.HF_CAPTION_MODEL}"
                 res = self._post(
@@ -428,7 +461,9 @@ class AIProvider:
                 text = (item.get("generated_text") if isinstance(item, dict) else "") or ""
                 text = text.strip()
         if not text:
-            raise AIProviderError("Image description failed: provider returned no text.")
+            detail = f" Cloudflare answered: {raw_body}" if self.provider == "cloudflare" else ""
+            first = f" Gemini: {gemini_error}." if gemini_error else ""
+            raise AIProviderError(f"Image description failed: provider returned no text.{first}{detail}")
         self._record_success()
         text = text[:1500]
         return text[0].upper() + text[1:]

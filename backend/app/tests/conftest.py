@@ -20,6 +20,7 @@ os.environ["STORAGE_BACKEND"] = "local"
 os.environ["EMBEDDED_WORKER"] = "false"
 os.environ["SIGNING_SECRET"] = "test-signing-secret-0123456789abcdef0123456789"
 os.environ.pop("AUTH_MODE", None)
+os.environ["AI_RETRY_PAUSE_SECONDS"] = "0"  # provider retries must not slow the suite down
 
 import pytest  # noqa: E402
 
