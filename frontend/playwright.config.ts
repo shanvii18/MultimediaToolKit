@@ -25,7 +25,13 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1, // one backend + SQLite: keep it simple and deterministic
   retries: process.env.CI ? 1 : 0,
-  reporter: [["list"], ["json", { outputFile: "e2e/.tmp/report.json" }], ["html", { open: "never", outputFolder: "e2e/.tmp/html" }]],
+  reporter: [
+    ["list"],
+    ["json", { outputFile: "e2e/.tmp/report.json" }],
+    ["html", { open: "never", outputFolder: "e2e/.tmp/html" }],
+    // On GitHub Actions, failures also become annotations (test name + error), readable without the artifact.
+    ...(process.env.CI ? ([["github"]] as const) : []),
+  ],
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: "retain-on-failure",
