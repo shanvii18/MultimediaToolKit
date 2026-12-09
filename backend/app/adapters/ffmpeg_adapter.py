@@ -297,6 +297,67 @@ class FFmpegAdapter:
             error_hint="The timestamp may be beyond the end of the video.",
         )
 
+    def keyframes(
+        self, input_path: str, out_dir: str, max_width: int = 1280, limit: int = 60
+    ) -> list[tuple[float, str]]:
+        """Decode ONLY the keyframes of a video, in one FFmpeg run; return [(timestamp, png path)].
+
+        Seeking to N timestamps meant N processes, each decoding from the previous keyframe up to the
+        requested frame: a 1080p best-frame job took ~95 s on a 0.1-CPU server. Keyframes decode on their
+        own (no reference frames), so this costs one decode per keyframe, and they are coded at high quality.
+        """
+        return self._frames_with_times(
+            ["-skip_frame", "nokey", "-i", input_path],
+            f"scale='min({int(max_width)},iw)':-2",
+            out_dir,
+            "kf",
+            limit,
+        )
+
+    def sample_evenly(
+        self, input_path: str, out_dir: str, count: int, duration: float, max_width: int = 1280
+    ) -> list[tuple[float, str]]:
+        """``count`` frames spread evenly over the video, in ONE decoding pass (non-reference frames are not
+        decoded at all). Used when a video has too few keyframes for :meth:`keyframes`."""
+        rate = max(count, 1) / max(duration, 0.1)
+        return self._frames_with_times(
+            ["-skip_frame", "noref", "-i", input_path],
+            f"fps={rate:.6f}:start_time=0,scale='min({int(max_width)},iw)':-2",
+            out_dir,
+            "ev",
+            count,
+        )
+
+    def _frames_with_times(
+        self, input_args: list[str], vf: str, out_dir: str, prefix: str, limit: int
+    ) -> list[tuple[float, str]]:
+        import re
+
+        pattern = os.path.join(out_dir, f"{prefix}_%04d.png")
+        cmd = [
+            self._require(),
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "info",  # showinfo reports each written frame's timestamp at info level
+            *input_args,
+            "-an",
+            "-vf",
+            f"{vf},showinfo",
+            "-fps_mode",
+            "passthrough",
+            "-frames:v",
+            str(int(limit)),
+            "-compression_level",
+            "1",
+            pattern,
+        ]
+        res = self._run(cmd, None, None)
+        if res.returncode != 0:
+            return []
+        stamps = [float(m) for m in re.findall(r"pts_time:\s*([0-9.]+)", res.stderr or "")]
+        return [(round(ts, 3), pattern % i) for i, ts in enumerate(stamps, start=1) if os.path.exists(pattern % i)]
+
     def convert_audio(self, input_audio_path: str, output_audio_path: str, timeout_seconds: int | None = None) -> bool:
         ffmpeg_bin = self.get_ffmpeg_cmd()
         if not ffmpeg_bin:

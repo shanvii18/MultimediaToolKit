@@ -12,6 +12,7 @@ from app.adapters.image_adapter import (
     sharpness_score,
 )
 from app.engines.base import ConversionError, JobContext, stem_of
+from app.engines.pipelines.common import sample_frames
 
 BEST_FRAME_SAMPLES = 12
 
@@ -44,13 +45,8 @@ def video_to_image(ctx: JobContext) -> None:
     if ctx.mode == "best_frame":
         if duration <= 0:
             raise ConversionError("The video duration could not be determined.")
-        report = ctx.sub_progress(15, 70, "Scoring frames for sharpness")
-        for i in range(BEST_FRAME_SAMPLES):
-            ts = round((i + 0.5) * duration / BEST_FRAME_SAMPLES, 3)
-            preview = ctx.tmp(f"sample_{i:02d}.png")
-            ffmpeg_adapter.extract_frame(path, ts, preview, width=480)
-            candidates.append((sharpness_score(open_image(preview)), ts))
-            report((i + 1) / BEST_FRAME_SAMPLES)
+        ctx.progress(15, "Scoring frames for sharpness")
+        candidates = [(sharpness_score(img), ts) for ts, img in sample_frames(ctx, path, BEST_FRAME_SAMPLES)]
         score, timestamp = max(candidates)
         if score <= 0:
             raise ConversionError("No usable frame was found (the video appears blank).", code="NO_CONTENT")
