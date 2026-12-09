@@ -49,10 +49,20 @@ test("forgot password -> emailed link -> new password works, old one does not", 
   await page.getByTitle("Sign out").click();
 
   await page.getByRole("link", { name: "Forgot password?" }).click();
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Send reset link" }).click();
-  await expect(page.locator(".text-emerald-300")).toBeVisible();
+  await expect(page).toHaveURL(/\/forgot-password/);
+  // A click that lands before React has hydrated the page submits the form natively (a page reload, no
+  // message). Retry fill + submit until the confirmation shows; only the newest emailed link is used.
+  let requests = 0;
+  await expect(async () => {
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Send reset link" }).click();
+    requests += 1;
+    await expect(page.locator(".text-emerald-300")).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
 
+  // After a retry, give the last request's email (sent after its response) a moment to arrive: it is the only
+  // valid link, because each new reset request revokes the earlier ones.
+  if (requests > 1) await page.waitForTimeout(2_000);
   const mail = (await lastEmailTo(email)).replace(/=\r?\n/g, "").replace(/=3D/g, "=");
   const link = mail.match(/https?:\/\/\S+\/reset-password\?token=[\w-]+/)?.[0];
   expect(link, "reset link in the email").toBeTruthy();
