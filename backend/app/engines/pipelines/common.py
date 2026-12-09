@@ -152,6 +152,17 @@ def sample_frames(ctx: JobContext, path: str, count: int) -> list:
     if not info.has_video:
         raise ConversionError("The file has no visual frames.", code="INVALID_INPUT")
     duration = info.duration or 0.0
+    # Fast path: one FFmpeg run that decodes only keyframes, then pick `count` of them spread over time.
+    keyframes = ffmpeg_adapter.keyframes(path, ensure_dir(ctx.tmp("keyframes")))
+    if len(keyframes) >= min(count, 4):
+        step = len(keyframes) / count
+        picks = sorted({min(len(keyframes) - 1, int(i * step + step / 2)) for i in range(count)})
+        return [(keyframes[i][0], open_image(keyframes[i][1]).convert("RGB")) for i in picks]
+    # Few keyframes (screen recordings, long GOPs): one pass that keeps `count` evenly spaced frames.
+    if duration > 0:
+        even = ffmpeg_adapter.sample_evenly(path, ensure_dir(ctx.tmp("even")), count, duration)
+        if even:
+            return [(ts, open_image(p).convert("RGB")) for ts, p in even]
     stamps = [round((i + 0.5) * duration / count, 3) for i in range(count)] if duration > 0 else [0.0]
     frames = []
     for i, ts in enumerate(stamps):

@@ -90,3 +90,25 @@ def test_many_frames_are_read_in_one_tesseract_run_and_mapped_back(monkeypatch):
     results = ocr_adapter.ocr_many([_text_frame("HELLO"), _text_frame(""), _text_frame("WORLD")])
     assert len(calls) == 1
     assert "HELLO" in results[0].text and results[1].text == "" and "WORLD" in results[2].text
+
+
+def test_video_frames_are_sampled_in_one_pass(tmp_path):
+    """Keyframes-only and evenly spaced sampling each decode the video once and report real timestamps."""
+    import subprocess
+
+    import pytest
+
+    from app.adapters.ffmpeg_adapter import ffmpeg_adapter
+
+    if not ffmpeg_adapter.is_available():
+        pytest.skip("FFmpeg is not installed")
+    video = str(tmp_path / "v.mp4")
+    subprocess.run(
+        [ffmpeg_adapter.get_ffmpeg_cmd(), "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=4",
+         "-g", "10", "-pix_fmt", "yuv420p", video],
+        check=True,
+    )  # fmt: skip
+    keys = ffmpeg_adapter.keyframes(video, str(tmp_path))
+    assert [round(t) for t, _ in keys] == [0, 1, 2, 3]  # one keyframe per second (-g 10 at 10 fps)
+    even = ffmpeg_adapter.sample_evenly(video, str(tmp_path), 8, 4.0)
+    assert len(even) == 8 and even[0][0] == 0.0 and abs(even[1][0] - 0.5) < 0.11
