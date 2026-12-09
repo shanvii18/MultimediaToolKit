@@ -164,12 +164,12 @@ def text_to_video(ctx: JobContext) -> None:
 
     clips, segments, t = [], [], 0.0
     span = 80.0 / len(scenes)
+
     # Pass 1: visuals + narration (model in memory). Pass 2: FFmpeg rendering (model released first),
     # so the TTS model and the video encoder are never resident at the same time on a 512 MB server.
-    prepared = []
-    for i, scene in enumerate(scenes):
-        base = 8 + i * span * 0.5
-        ctx.progress(base, f"Scene {i + 1}/{len(scenes)}: visuals")
+    def prepare(item: tuple[int, str]) -> tuple[str, str, str, float]:
+        # Runs in worker threads: no ctx.progress here (the DB session is not thread-safe).
+        i, scene = item
         if ctx.mode == "ai_scenes":
             prompt = f"{scene} -- cinematic still, detailed, {style if style != 'auto' else 'film'} style"
             img = gfx.cover(_ai_image(ctx, prompt, size, f"scene_{i}.png"), size)
@@ -179,10 +179,8 @@ def text_to_video(ctx: JobContext) -> None:
         img_path = ctx.tmp(f"scene_{i:02d}.png")
         img.save(img_path)
         del img
-
         audio_path = ctx.tmp(f"scene_{i:02d}.wav")
         if narrate:
-            ctx.progress(base + span * 0.25, f"Scene {i + 1}/{len(scenes)}: narration")
             seconds = (
                 tts_adapter.synthesize_to_wav(
                     scene,
@@ -195,7 +193,15 @@ def text_to_video(ctx: JobContext) -> None:
         else:
             seconds = max(3.0, len(scene.split()) * 0.42)
             motion.silence_wav(audio_path, seconds)
-        prepared.append((scene, img_path, audio_path, seconds))
+        return scene, img_path, audio_path, seconds
+
+    # Scene pictures and narration come from network services (AI images, cloud speech): prepare scenes
+    # together instead of one after another. Local Kokoro speech is serialised by its own lock.
+    from concurrent.futures import ThreadPoolExecutor
+
+    ctx.progress(8, f"Preparing {len(scenes)} scene{'s' if len(scenes) != 1 else ''}: visuals and narration")
+    with ThreadPoolExecutor(max_workers=min(3, len(scenes))) as pool:
+        prepared = list(pool.map(prepare, enumerate(scenes)))
 
     free_models()
     for i, (scene, img_path, audio_path, seconds) in enumerate(prepared):
