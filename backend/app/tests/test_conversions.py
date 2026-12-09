@@ -191,6 +191,11 @@ def fake_ocr(monkeypatch):
             text="HELLO WORLD", word_count=2, mean_confidence=95.0, language=language, layout=layout
         ),
     )
+    monkeypatch.setattr(  # frames are read in one batched run
+        ocr_adapter,
+        "ocr_many",
+        lambda images, language="eng", layout="sparse": [ocr_adapter.ocr(im, language, layout) for im in images],
+    )
     availability.reset_cache()
     yield
     availability.reset_cache()

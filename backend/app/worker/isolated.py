@@ -12,6 +12,7 @@ limit; the platform then killed the whole service, and every browser request fai
 
 import logging
 import multiprocessing
+import time
 from typing import Any
 
 import psutil
@@ -112,9 +113,14 @@ def _mark_failed(job_id: str, code: str, message: str) -> None:
         db.close()
 
 
-def run_job_isolated(job_id: str, memory_limit_mb: int | None = None, poll_seconds: float = 0.1) -> dict[str, Any]:
-    """Execute ``job_id`` in a child process. Returns {"exitcode", "peak_mb", "killed_for_memory"}."""
+def run_job_isolated(
+    job_id: str, memory_limit_mb: int | None = None, poll_seconds: float = 0.1, max_seconds: float | None = None
+) -> dict[str, Any]:
+    """Execute ``job_id`` in a child process.
+
+    Returns {"exitcode", "peak_mb", "killed_for_memory", "timed_out"}."""
     limit = settings.JOB_MEMORY_LIMIT_MB if memory_limit_mb is None else memory_limit_mb
+    deadline_s = settings.JOB_MAX_SECONDS if max_seconds is None else max_seconds
     # "spawn" (default) starts a clean interpreter, which re-imports every library (~80-90 MB extra).
     # "fork" (Linux only, JOB_START_METHOD=fork) shares the parent's already-loaded pages copy-on-write,
     # so a Kokoro job fits the 512 MB container. The child only runs the job; it opens fresh DB connections.
@@ -126,7 +132,8 @@ def run_job_isolated(job_id: str, memory_limit_mb: int | None = None, poll_secon
         target=_child_main, args=(job_id, method == "fork"), name=f"mtk-job-{job_id[:8]}", daemon=True
     )
     child.start()
-    peak, killed = 0.0, False
+    peak, killed, timed_out = 0.0, False, False
+    started = time.monotonic()
     use_cgroup = bool(limit) and memory_limit_mb is None and container_memory_mb() is not None
     try:
         ps = psutil.Process(child.pid)
@@ -148,6 +155,11 @@ def run_job_isolated(job_id: str, memory_limit_mb: int | None = None, poll_secon
                 logger.warning("Job %s stopped for memory: %s.", job_id, what)
                 _kill_tree(ps)
                 break
+            if deadline_s and time.monotonic() - started > deadline_s:
+                timed_out = True
+                logger.warning("Job %s stopped: exceeded the %.0f s time limit.", job_id, deadline_s)
+                _kill_tree(ps)
+                break
             child.join(poll_seconds)
     finally:
         child.join(30)
@@ -156,7 +168,14 @@ def run_job_isolated(job_id: str, memory_limit_mb: int | None = None, poll_secon
             child.join(5)
 
     exitcode = child.exitcode
-    if killed or exitcode in (-9, 137):
+    if timed_out:
+        _mark_failed(
+            job_id,
+            "TIMEOUT",
+            f"This conversion took longer than {deadline_s:.0f} seconds and was stopped. "
+            "Try a shorter or smaller file, or a non-AI mode.",
+        )
+    elif killed or exitcode in (-9, 137):
         _mark_failed(
             job_id,
             "OUT_OF_MEMORY",
@@ -170,4 +189,4 @@ def run_job_isolated(job_id: str, memory_limit_mb: int | None = None, poll_secon
             "The conversion process stopped unexpectedly. Please try again with a smaller input.",
         )
     logger.info("Job %s child exited with %s (peak %.0f MB).", job_id, exitcode, peak)
-    return {"exitcode": exitcode, "peak_mb": round(peak, 1), "killed_for_memory": killed}
+    return {"exitcode": exitcode, "peak_mb": round(peak, 1), "killed_for_memory": killed, "timed_out": timed_out}

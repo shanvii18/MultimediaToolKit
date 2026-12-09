@@ -111,6 +111,18 @@ an explicit JSON error response with the cookie deletions and the request id. An
 test failed on `nosniff` because S3 doesn't send that header. Forcing `Content-Disposition: attachment` gives the same
 protection (the browser never renders the file inline), so the check accepts either.
 
+### 14b. Your tests passed but users said modules were broken. What happened?
+Before the public launch, a tester reported "infinite waiting" and failures on several conversions. All unit tests
+were green. Running every mode against the live site, one at a time, found three causes. (1) Two hosted models were
+retired by the provider on 2026-11-20 and now answered HTTP 410. The tests mocked the provider, so they could not
+notice. I switched to the provider's current models (FLUX.2 klein for restyle, Moondream for captions) and kept the
+model ids configurable (D52). (2) A job had no time limit, and the free server runs one job at a time, so one slow
+job blocked everyone behind it. Now every job has a hard deadline and a queued job shows how many are ahead (D53).
+(3) Animation OCR started Tesseract twice per frame, which costs seconds each on 0.1 CPU; on a realistic GIF it ran for
+more than 5 minutes. Profiling with cProfile and `ffmpeg -benchmark` led to one batched OCR run, shared-palette GIFs
+(~7x faster) and a cheaper visualiser filter graph (~2x less CPU) (D54). Lesson: mocks prove your code, not the
+service you call, so a scheduled live check of each mode is worth having.
+
 ### 15. What would you do next with more time or money?
 Scale workers on queue depth (KEDA) rather than CPU. Upload directly to S3 with presigned POSTs so large videos
 bypass the API. Push job progress over SSE instead of polling. Move rate-limit counters to Redis so limits hold

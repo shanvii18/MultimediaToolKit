@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     # the container limit. Summed process RSS double-counts shared libraries and stopped jobs that fit.
     JOB_CONTAINER_MARGIN_MB: int = 40
     JOB_START_METHOD: str = "spawn"
+    # Hard wall-clock limit for one isolated job (0 = off). A job that hangs (a stalled provider call,
+    # a stuck encoder) is stopped and marked TIMEOUT, so it can never block the queue behind it.
+    JOB_MAX_SECONDS: int = 300
     # Small servers (Render Free = 0.1 CPU, where 1 CPU-second takes ~10 s): x264 ultrafast, videos at 75%
     # size / 20 fps, fast PNG compression. Output stays sharp enough for the web; jobs finish several x faster.
     FAST_MEDIA: bool = False  # "fork" on Linux shares loaded libraries (saves ~80 MB/job)
@@ -164,9 +167,11 @@ class Settings(BaseSettings):
     CLOUDFLARE_ACCOUNT_ID: str = ""
     CLOUDFLARE_API_TOKEN: str = ""
     CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-1-schnell"
-    CLOUDFLARE_CAPTION_MODEL: str = "@cf/llava-hf/llava-1.5-7b-hf"
-    # SD 1.5 img2img is no longer granted to new accounts (403 code 5018); DreamShaper 8 LCM accepts image+strength.
-    CLOUDFLARE_IMG2IMG_MODEL: str = "@cf/lykon/dreamshaper-8-lcm"
+    # LLaVA 1.5 was deprecated by Cloudflare on 2026-11-20 (HTTP 410); Moondream 3.1 captions images.
+    CLOUDFLARE_CAPTION_MODEL: str = "@cf/moondream/moondream3.1-9B-A2B"
+    # Reference-image editing. DreamShaper 8 LCM (the earlier img2img model) was deprecated by Cloudflare on
+    # 2026-11-20 (HTTP 410); FLUX.2 [klein] 4B edits from a multipart reference image instead.
+    CLOUDFLARE_IMG2IMG_MODEL: str = "@cf/black-forest-labs/flux-2-klein-4b"
     # Speech on Cloudflare's GPUs when AI_PROVIDER=cloudflare (Render Free has 0.1 CPU: local Kokoro takes
     # ~25 s for one sentence). Local Kokoro / faster-whisper remain the automatic fallback.
     CLOUD_SPEECH: bool = True
@@ -198,9 +203,10 @@ class Settings(BaseSettings):
 
     # ---- Optional Redis wake-up queue (the database remains the source of truth) ----
     QUEUE_NOTIFY_REDIS: bool = False
-    # Result cache (Redis, REDIS_URL): an identical request (same user, conversion, options and input
-    # file contents) reuses the earlier result instantly. Off unless Redis is deployed.
-    RESULT_CACHE: bool = False
+    # Result cache: an identical request (same user, conversion, options and input file contents) reuses the
+    # earlier result instantly. Looked up in Redis (REDIS_URL) when deployed, otherwise in the jobs table
+    # (jobs.cache_key), so single-service hosts without Redis get it too. Unset = on in production only.
+    RESULT_CACHE: bool | None = None
     RESULT_CACHE_TTL_SECONDS: int = 86400
 
     # ---- Input limits (protect a small CPU server) ----
@@ -251,7 +257,10 @@ class Settings(BaseSettings):
 
     @property
     def result_cache_enabled(self) -> bool:
-        return self.RESULT_CACHE and self.RESULT_CACHE_TTL_SECONDS > 0
+        enabled = (
+            self.RESULT_CACHE if self.RESULT_CACHE is not None else self.ENVIRONMENT.strip().lower() == "production"
+        )
+        return enabled and self.RESULT_CACHE_TTL_SECONDS > 0
 
     @property
     def effective_log_format(self) -> str:

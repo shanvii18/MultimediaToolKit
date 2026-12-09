@@ -129,14 +129,17 @@ def ai_mock(monkeypatch):
     def handler(request: httpx.Request):
         calls.append(request)
         assert request.headers["authorization"] == "Bearer test-token"
+        if "flux-2" in request.url.path:  # restyle: multipart form with the reference image
+            assert b'name="input_image_0"' in request.read()
+            return httpx.Response(200, json={"success": True, "result": {"image": png_b64}})
         body = json.loads(request.content or b"{}")
         if "flux" in request.url.path:
             assert body["prompt"]
             return httpx.Response(200, json={"success": True, "result": {"image": png_b64}})
-        if "llava" in request.url.path:
-            assert isinstance(body["image"], list) and body["image"][:2] == [0xFF, 0xD8]  # JPEG bytes
+        if "moondream" in request.url.path:
+            assert body["task"] == "caption" and body["image"].startswith("data:image/jpeg;base64,")
             return httpx.Response(
-                200, json={"success": True, "result": {"description": " a colourful scene with bright shapes."}}
+                200, json={"success": True, "result": {"caption": " a colourful scene with bright shapes."}}
             )
         return httpx.Response(404)
 
@@ -404,7 +407,7 @@ def test_video_to_image_poster(worker, media):
 def test_video_to_image_ai_poster(worker, media, ai_mock):
     outs = ok(run(worker, "video_to_image", [upload(media / "clip.mp4")], mode="ai_poster", title="Launch Night"))
     paths = [c.url.path for c in ai_mock]
-    assert any("llava" in p for p in paths) and any("flux" in p for p in paths)
+    assert any("moondream" in p for p in paths) and any("flux" in p for p in paths)
     assert outs["image_png"]["metadata_json"]["ai_generated"] is True
 
 
@@ -470,15 +473,21 @@ def test_ai_provider_rejects_corrupt_image_and_reports_temporary_outage(monkeypa
     ai_provider._record_success()
 
 
+def _png_response(_request=None):
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), "blue").save(buf, "PNG")
+    return httpx.Response(200, content=buf.getvalue(), headers={"content-type": "image/png"})
+
+
 def test_cloudflare_img2img_request_format(monkeypatch):
+    """Default model FLUX.2 klein: multipart form with prompt + input_image_0 (no strength field)."""
     seen = {}
 
     def handler(request):
         seen["url"] = str(request.url)
-        seen["body"] = json.loads(request.content)
-        buf = io.BytesIO()
-        Image.new("RGB", (64, 64), "blue").save(buf, "PNG")
-        return httpx.Response(200, content=buf.getvalue(), headers={"content-type": "image/png"})
+        seen["ctype"] = request.headers["content-type"]
+        seen["body"] = request.read()
+        return _png_response()
 
     monkeypatch.setattr(settings, "AI_PROVIDER", "cloudflare")
     monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
@@ -486,17 +495,40 @@ def test_cloudflare_img2img_request_format(monkeypatch):
     monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(handler))
     src = io.BytesIO()
     Image.new("RGB", (1200, 800), "green").save(src, "PNG")
-    out = ai_provider.transform_image(src.getvalue(), "watercolor", strength=0.5)
+    out = ai_provider.transform_image(src.getvalue(), "watercolor", strength=0.3)
     assert Image.open(io.BytesIO(out)).size == (64, 64)
-    assert seen["url"].endswith("/accounts/acc/ai/run/@cf/lykon/dreamshaper-8-lcm")
-    assert seen["body"]["prompt"] == "watercolor" and 0.1 <= seen["body"]["strength"] <= 0.5
-    assert seen["body"]["width"] % 8 == 0 and seen["body"]["height"] % 8 == 0
-    sent = Image.open(io.BytesIO(bytes(seen["body"]["image"])))
-    assert max(sent.size) <= 512  # downscaled before upload
+    assert seen["url"].endswith("/accounts/acc/ai/run/@cf/black-forest-labs/flux-2-klein-4b")
+    assert seen["ctype"].startswith("multipart/form-data")
+    assert b'name="input_image_0"' in seen["body"] and b"watercolor" in seen["body"]
+    assert b"same composition" in seen["body"]  # low strength -> keep the layout
+    assert b'name="width"\r\n\r\n512' in seen["body"]  # downscaled to <= 512 px before upload
     monkeypatch.setattr(settings, "AI_PROVIDER", "huggingface")
     monkeypatch.setattr(settings, "HF_API_TOKEN", "hf_x")
     with pytest.raises(AIProviderError, match="cloudflare"):
         ai_provider.transform_image(src.getvalue(), "watercolor")
+
+
+def test_cloudflare_legacy_img2img_json_format(monkeypatch):
+    """An explicitly configured SD-style model still gets the JSON image + strength schema."""
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["body"] = json.loads(request.content)
+        return _png_response()
+
+    monkeypatch.setattr(settings, "AI_PROVIDER", "cloudflare")
+    monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
+    monkeypatch.setattr(settings, "CLOUDFLARE_API_TOKEN", "tok")
+    monkeypatch.setattr(settings, "CLOUDFLARE_IMG2IMG_MODEL", "@cf/example/sd-img2img")
+    monkeypatch.setattr(ai_provider, "_transport", httpx.MockTransport(handler))
+    src = io.BytesIO()
+    Image.new("RGB", (1200, 800), "green").save(src, "PNG")
+    ai_provider.transform_image(src.getvalue(), "watercolor", strength=0.5)
+    assert seen["url"].endswith("/ai/run/@cf/example/sd-img2img")
+    assert seen["body"]["prompt"] == "watercolor" and 0.1 <= seen["body"]["strength"] <= 0.5
+    assert seen["body"]["width"] % 8 == 0 and seen["body"]["height"] % 8 == 0
+    assert max(Image.open(io.BytesIO(bytes(seen["body"]["image"]))).size) <= 512
 
 
 def _wav_bytes(seconds=0.5, rate=24000):
@@ -640,7 +672,7 @@ def test_gemini_quota_falls_back_to_cloudflare_caption(cf_speech, monkeypatch):
     buf = io.BytesIO()
     Image.new("RGB", (8, 8)).save(buf, "JPEG")
     assert ai_provider.describe_image(buf.getvalue()) == "A scene."
-    assert "LLaVA" in ai_provider.last_caption_engine
+    assert "moondream" in ai_provider.last_caption_engine
 
 
 def test_caption_available_with_gemini_only(monkeypatch):

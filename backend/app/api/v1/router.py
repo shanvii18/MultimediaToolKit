@@ -326,7 +326,7 @@ def create_job(
 def _apply_cached_result(db: Session, job: Job, user: User) -> None:
     """Turn ``job`` into an already-succeeded copy of a cached result, if a usable one exists."""
     assert job.cache_key
-    source_id = result_cache.lookup(job.cache_key)
+    source_id = result_cache.find(db, job.cache_key, user.id)
     if source_id is None:
         result_cache.record("miss")
         return
@@ -371,4 +371,11 @@ def get_job(job_id: str, db: Session = Depends(get_db), user: User = Depends(get
     job = db.query(Job).options(joinedload(Job.outputs).joinedload(JobOutput.asset)).filter(Job.id == job_id).first()
     if not job or not is_owner(job.user_id, user):
         raise HTTPException(status_code=404, detail="Job not found")
+    if job.status == "queued":
+        # Shown as "N conversions ahead of yours" so a busy single worker never looks like a hang.
+        job.jobs_ahead = (  # type: ignore[attr-defined]  # response-only attribute, not a column
+            db.query(Job)
+            .filter((Job.status == "running") | ((Job.status == "queued") & (Job.created_at < job.created_at)))
+            .count()
+        )
     return job

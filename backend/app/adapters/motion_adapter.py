@@ -46,11 +46,14 @@ def video_encode() -> list[str]:
 
 
 def fast_size(size: tuple[int, int], fps: int) -> tuple[tuple[int, int], int]:
-    """FAST_MEDIA: render video at 75% size (even dimensions) and at most 20 fps."""
+    """FAST_MEDIA: render video at 2/3 size (1280x720 -> 854x480, i.e. 480p, even dimensions) and at most
+    15 fps -- about 45% of the pixels per second of the earlier 75% / 20 fps setting on a 0.1-CPU server."""
     if not settings.FAST_MEDIA:
         return size, fps
     w, h = size
-    return (max(2, int(w * 0.75) // 2 * 2), max(2, int(h * 0.75) // 2 * 2)), min(fps, 20)
+    if max(w, h) <= 640:  # animation-sized clips (480 px GIFs) are already small: keep them sharp
+        return size, min(fps, 15)
+    return (max(2, int(w * 2 / 3) // 2 * 2), max(2, int(h * 2 / 3) // 2 * 2)), min(fps, 15)
 
 
 def _zoompan(motion: str, frames: int, size: tuple[int, int], fps: int) -> str:
@@ -136,7 +139,9 @@ def add_soft_subtitles(video_path: str, srt_path: str, out_path: str) -> None:
 
 
 VISUALIZERS = {
-    "waves": "showwaves=s={w}x{h}:mode=cline:rate={fps}:colors=0xF97316|0xFBBF24",
+    # waves / bars draw on a transparent background, so they are laid over the picture with a cheap YUV
+    # overlay; spectrum is opaque and keeps the (about 2x costlier) RGB "screen" blend.
+    "waves": r"showwaves=s={w}x{h}:mode=cline:draw=full:rate={fps}:colors=0xFFFFFF,lutrgb=r=255:g=236:b=214:a='min(255\,val*3)'",
     "spectrum": "showspectrum=s={w}x{h}:mode=combined:color=fire:slide=scroll:scale=cbrt",
     "bars": "showfreqs=s={w}x{h}:mode=bar:ascale=sqrt:fscale=log:colors=0xF97316|0xFBBF24:rate={fps}",
 }
@@ -151,17 +156,24 @@ def visualizer_video(
     fps: int = 25,
     max_seconds: float | None = None,
 ) -> None:
-    """Audio-reactive visualiser blended (screen mode) over a still background, with the original audio."""
+    """Audio-reactive visualiser over a still background, with the original audio."""
     size, fps = fast_size(size, fps)
     w, h = size
     # Render the visualiser at half resolution and upscale: ~4x less memory/CPU (small servers).
     vw, vh = max(2, (w // 2) // 2 * 2), max(2, (h // 2) // 2 * 2)
-    viz = VISUALIZERS.get(style, VISUALIZERS["waves"]).format(w=vw, h=vh, fps=fps)
-    graph = (
-        f"[0:a]apad,{viz},fps={fps},scale={w}:{h}:flags=bilinear,format=rgb24[v];"
-        f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=rgb24[bg];"
-        f"[bg][v]blend=all_mode=screen,format=yuv420p[out]"
-    )
+    style = style if style in VISUALIZERS else "waves"
+    viz = VISUALIZERS[style].format(w=vw, h=vh, fps=fps)
+    bg = f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+    if style == "spectrum":
+        graph = (
+            f"[0:a]apad,{viz},fps={fps},scale={w}:{h}:flags=bilinear,format=rgb24[v];"
+            f"{bg},fps={fps},format=rgb24[bg];[bg][v]blend=all_mode=screen,format=yuv420p[out]"
+        )
+    else:
+        graph = (
+            f"[0:a]apad,{viz},scale={w}:{h}:flags=bilinear,format=yuva420p[v];"
+            f"{bg},format=yuv420p[bg];[bg][v]overlay=format=yuv420,format=yuv420p[out]"
+        )
     # The output length is set explicitly with -t. Ending the graph early (blend/overlay
     # shortest=1 or -shortest) makes FFmpeg 7+ abort with a spurious ENOMEM at teardown.
     length = min(max_seconds or 1e9, media_duration(audio_path) or 600.0)
@@ -170,6 +182,8 @@ def visualizer_video(
         audio_path,
         "-loop",
         "1",
+        "-framerate",
+        str(fps),
         "-t",
         f"{length + 1:.3f}",
         "-i",

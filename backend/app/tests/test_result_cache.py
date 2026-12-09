@@ -88,7 +88,8 @@ def test_unreachable_redis_never_blocks_job_submission(monkeypatch):
     monkeypatch.setattr(config_module.settings, "REDIS_URL", "redis://127.0.0.1:1/0")  # nothing listens here
     result_cache.reset_for_tests()
     try:
-        assert _submit()["status"] == "queued"
+        unique = {"tool": "text_to_image", "params_json": {"mode": "poster", "text": "Redis is down"}}
+        assert _submit(unique)["status"] == "queued"
         assert result_cache._redis() is None  # back-off: no reconnect attempt on every request
     finally:
         result_cache.reset_for_tests()
@@ -97,3 +98,29 @@ def test_unreachable_redis_never_blocks_job_submission(monkeypatch):
 def test_cache_off_by_default():
     assert config_module.settings.result_cache_enabled is False
     assert _submit()["status"] == "queued"
+
+
+def test_database_fallback_without_redis(monkeypatch, worker):
+    """No Redis (Render Free): the jobs table answers an identical request instantly."""
+    monkeypatch.setattr(config_module.settings, "RESULT_CACHE", True)
+    monkeypatch.setattr(config_module.settings, "REDIS_URL", "redis://127.0.0.1:1/0")  # nothing listens here
+    result_cache.reset_for_tests()
+    payload = {"tool": "text_to_image", "params_json": {"mode": "poster", "text": "Database cache fallback"}}
+    try:
+        first = _submit(payload)
+        assert first["status"] == "queued"
+        worker.drain()
+        second = _submit(payload)
+        assert second["status"] == "succeeded" and second["cached_from"] == first["id"]
+        fresh = _submit(payload, headers={"Cache-Control": "no-cache"})
+        assert fresh["status"] == "queued"
+    finally:
+        result_cache.reset_for_tests()
+
+
+def test_cache_on_by_default_in_production(monkeypatch):
+    monkeypatch.setattr(config_module.settings, "RESULT_CACHE", None)
+    monkeypatch.setattr(config_module.settings, "ENVIRONMENT", "production")
+    assert config_module.settings.result_cache_enabled is True
+    monkeypatch.setattr(config_module.settings, "RESULT_CACHE", False)
+    assert config_module.settings.result_cache_enabled is False

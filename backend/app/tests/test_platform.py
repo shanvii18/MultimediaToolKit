@@ -176,6 +176,17 @@ def test_isolated_job_over_memory_limit_is_stopped_and_failed_cleanly():
     assert job.status == "failed" and job.error_code == "OUT_OF_MEMORY" and "memory" in job.error_message
 
 
+def test_isolated_job_over_time_limit_is_stopped_and_failed_cleanly():
+    """A job that runs past JOB_MAX_SECONDS is killed and marked TIMEOUT, so it cannot block the queue."""
+    from app.worker.isolated import run_job_isolated
+
+    job_id = _queued_job()
+    result = run_job_isolated(job_id, memory_limit_mb=0, max_seconds=0.01)  # a child cannot even start that fast
+    assert result["timed_out"] is True
+    job = _job(job_id)
+    assert job.status == "failed" and job.error_code == "TIMEOUT" and "seconds" in job.error_message
+
+
 def test_container_memory_reads_cgroup_v2_working_set(monkeypatch):
     from app.worker import isolated
 
@@ -285,3 +296,13 @@ def test_kokoro_session_does_not_busy_wait(monkeypatch):
     monkeypatch.setattr(kokoro_onnx.Kokoro, "from_session", classmethod(lambda cls, session, voices: "kokoro"))
     assert tts_adapter._load() == "kokoro"
     assert captured["opts"].get_session_config_entry("session.intra_op.allow_spinning") == "0"
+
+
+def test_queued_job_reports_how_many_jobs_are_ahead():
+    poster = {"tool": "text_to_image", "params_json": {"mode": "poster", "text": "Queue position"}}
+    first = client.post("/api/v1/jobs", json=poster, headers={"Cache-Control": "no-cache"}).json()
+    second = client.post("/api/v1/jobs", json=poster, headers={"Cache-Control": "no-cache"}).json()
+    a = client.get(f"/api/v1/jobs/{first['id']}").json()
+    b = client.get(f"/api/v1/jobs/{second['id']}").json()
+    assert a["status"] == b["status"] == "queued"
+    assert b["jobs_ahead"] == a["jobs_ahead"] + 1

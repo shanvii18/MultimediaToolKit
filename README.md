@@ -267,7 +267,7 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 | `RESULT_CACHE` | `true` to reuse results of identical requests from Redis for `RESULT_CACHE_TTL_SECONDS` (24 h); `Cache-Control: no-cache` bypasses it |
 
 ### AI provider (optional)
-- **Cloudflare Workers AI** (has a free daily allowance): `AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission). Models: `@cf/black-forest-labs/flux-1-schnell` (images), `@cf/llava-hf/llava-1.5-7b-hf` (description).
+- **Cloudflare Workers AI** (has a free daily allowance): `AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission). Models: `@cf/black-forest-labs/flux-1-schnell` (images), `@cf/black-forest-labs/flux-2-klein-4b` (AI restyle from a reference image), `@cf/moondream/moondream3.1-9B-A2B` (description fallback; Gemini is tried first when `GEMINI_API_KEY` is set). LLaVA 1.5 and DreamShaper 8 LCM, used earlier, were retired by Cloudflare on 2026-11-20 (D52).
 - **Hugging Face Inference**: `AI_PROVIDER=huggingface`, `HF_API_TOKEN`. Models: `black-forest-labs/FLUX.1-schnell`, `Salesforce/blip-image-captioning-large`.
 
 - **Google Gemini API** (free tier, AI Studio key): `GEMINI_API_KEY`. Used for image description and text-to-speech
