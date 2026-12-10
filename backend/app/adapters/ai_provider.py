@@ -34,6 +34,24 @@ class AIProviderError(RuntimeError):
     pass
 
 
+def _provider_reason(res: httpx.Response) -> str:
+    """The provider's own short error text (e.g. Cloudflare's errors[0].message), for diagnosing 429s."""
+    try:
+        body = res.json()
+        errors = body.get("errors") if isinstance(body, dict) else None
+        if errors and isinstance(errors[0], dict):
+            code = errors[0].get("code")
+            text = str(errors[0].get("message", ""))
+            reason = f"{code}: {text}" if code else text
+        else:
+            reason = str(body.get("error") or body) if isinstance(body, dict) else str(body)
+    except ValueError:
+        reason = res.text
+    reason = " ".join(reason.split())[:160]
+    logger.warning("AI provider HTTP %s: %s", res.status_code, reason)
+    return reason or f"HTTP {res.status_code}"
+
+
 def _retryable(message: str) -> bool:
     """Rate limits and server errors are worth one retry; bad credentials or bad input are not."""
     return "rate limit" in message or "HTTP 5" in message or "did not answer" in message
@@ -158,7 +176,10 @@ class AIProvider:
                 self._record_failure(msg)
                 raise AIProviderError(msg)
             if res.status_code == 429:
-                msg = f"{what} failed: the AI provider's free daily allowance or rate limit was reached."
+                msg = (
+                    f"{what} failed: the AI provider's free daily allowance or rate limit was reached. "
+                    f"Please try again later or pick a non-AI mode. (provider said: {_provider_reason(res)})"
+                )
                 self._record_failure(msg)
                 raise AIProviderError(msg)
             msg = f"{what} failed: provider returned HTTP {res.status_code}: {detail}"

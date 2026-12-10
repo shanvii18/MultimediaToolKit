@@ -203,6 +203,16 @@ def test_ai_provider_errors_surface_honestly(worker, ai_mock, monkeypatch):
     job = run(worker, "text_to_image", mode="ai", text="a fox")
     assert job["status"] == "failed" and job["error_code"] == "AI_PROVIDER_ERROR"
     assert "allowance" in job["error_message"] and job["outputs"] == []
+    assert "provider said: limit" in job["error_message"]
+
+
+def test_provider_reason_reads_cloudflare_error_body():
+    from app.adapters.ai_provider import _provider_reason
+
+    body = {"success": False, "errors": [{"code": 4006, "message": "you have used up your daily free allocation"}]}
+    reason = _provider_reason(httpx.Response(429, json=body))
+    assert reason == "4006: you have used up your daily free allocation"
+    assert _provider_reason(httpx.Response(429, json={"error": {"message": "quota"}})).startswith("{")
 
 
 def test_huggingface_provider_request_format(monkeypatch):
