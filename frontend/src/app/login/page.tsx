@@ -81,12 +81,12 @@ export default function LoginPage() {
   );
 
   const input =
-    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-orange-500";
+    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500";
 
   return (
     <div className="p-4 sm:p-8 max-w-md mx-auto space-y-6 pt-16">
       <div className="text-center space-y-3">
-        <div className="mx-auto h-12 w-12 rounded-2xl bg-gradient-to-tr from-orange-500 via-amber-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/25">
+        <div className="mx-auto h-12 w-12 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/25">
           <Sparkles className="h-6 w-6 text-white" />
         </div>
         <h1 className="text-2xl font-bold text-white">{mode === "signup" ? "Create your free account" : "Welcome back"}</h1>
@@ -138,7 +138,7 @@ export default function LoginPage() {
           />
           {mode === "signin" && (
             <div className="text-right">
-              <Link href="/forgot-password" className="text-xs text-orange-400 hover:text-orange-300">
+              <Link href="/forgot-password" className="text-xs text-blue-400 hover:text-blue-300">
                 Forgot password?
               </Link>
             </div>
@@ -170,7 +170,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={busy}
-          className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
+          className="w-full px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
         >
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -187,7 +187,7 @@ export default function LoginPage() {
         <button
           type="button"
           onClick={() => switchMode(mode === "signup" ? "signin" : "signup")}
-          className="text-orange-400 hover:text-orange-300 font-medium"
+          className="text-blue-400 hover:text-blue-300 font-medium"
         >
           {mode === "signup" ? "Sign in" : "Create a free account"}
         </button>

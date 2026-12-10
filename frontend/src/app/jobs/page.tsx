@@ -12,7 +12,7 @@ type Filter = "all" | "active" | "succeeded" | "failed";
 const STATUS_STYLE: Record<string, string> = {
   succeeded: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
   failed: "bg-rose-500/10 text-rose-300 border-rose-500/30",
-  running: "bg-orange-500/10 text-orange-300 border-orange-500/30",
+  running: "bg-blue-500/10 text-blue-300 border-blue-500/30",
   queued: "bg-slate-700/30 text-slate-300 border-slate-700",
   cancelled: "bg-slate-700/30 text-slate-400 border-slate-700",
 };
@@ -81,7 +81,7 @@ export default function ConversionHistoryPage() {
           disabled={refreshing}
           className="px-4 py-2 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 rounded-xl text-xs font-medium flex items-center gap-2"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-orange-400" : ""}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-blue-400" : ""}`} />
           <span>Refresh</span>
         </button>
       </div>
@@ -92,7 +92,7 @@ export default function ConversionHistoryPage() {
             key={f}
             onClick={() => setFilter(f)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border capitalize ${
-              filter === f ? "border-orange-500 bg-orange-500/10 text-orange-300" : "border-slate-800 text-slate-400 hover:text-white"
+              filter === f ? "border-blue-500 bg-blue-500/10 text-blue-300" : "border-slate-800 text-slate-400 hover:text-white"
             }`}
           >
             {f} ({counts[f]})
@@ -120,7 +120,7 @@ export default function ConversionHistoryPage() {
             {jobs.length === 0 ? "No conversions yet." : "Nothing matches this filter."}
           </p>
           {jobs.length === 0 && (
-            <Link href="/convert" className="text-xs text-orange-400 hover:text-orange-300 font-medium">
+            <Link href="/convert" className="text-xs text-blue-400 hover:text-blue-300 font-medium">
               Start your first conversion →
             </Link>
           )}
@@ -158,7 +158,7 @@ export default function ConversionHistoryPage() {
             {(job.status === "queued" || job.status === "running") && (
               <div className="space-y-1">
                 <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-orange-500 to-amber-500 transition-all" style={{ width: `${job.progress}%` }} />
+                  <div className="h-full bg-blue-500 transition-all" style={{ width: `${job.progress}%` }} />
                 </div>
                 <p className="text-[11px] text-slate-400">
                   {job.progress}% {job.progress_message ? `· ${job.progress_message}` : job.status === "queued" ? "· waiting for a worker" : ""}
@@ -181,10 +181,10 @@ export default function ConversionHistoryPage() {
                       <a
                         key={o.id}
                         href={ApiClient.getDownloadUrl(o.asset)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-orange-500/60 text-xs text-slate-300"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-blue-500/60 text-xs text-slate-300"
                         title={o.output_type}
                       >
-                        <Download className="h-3.5 w-3.5 text-orange-400" />
+                        <Download className="h-3.5 w-3.5 text-blue-400" />
                         <span className="truncate max-w-[14rem]">{o.asset.filename}</span>
                         <span className="text-slate-500">{formatBytes(o.asset.size)}</span>
                       </a>

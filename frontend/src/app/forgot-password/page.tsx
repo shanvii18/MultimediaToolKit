@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
+              className="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
           {error && (
@@ -66,7 +66,7 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full px-6 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
+            className="w-full px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
             <span>{busy ? "Sending…" : "Send reset link"}</span>
@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
         </form>
       )}
       <p className="text-xs text-slate-500 text-center">
-        <Link href="/login" className="text-orange-400 hover:text-orange-300 font-medium">
+        <Link href="/login" className="text-blue-400 hover:text-blue-300 font-medium">
           Back to sign in
         </Link>
       </p>

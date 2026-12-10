@@ -40,13 +40,13 @@ export default function ModuleDetailPage() {
           <AlertTriangle className="h-12 w-12 text-amber-400 mx-auto" />
           <h1 className="text-2xl font-bold text-white">Module Not Found</h1>
           <p className="text-sm text-slate-400 max-w-md mx-auto">
-            The requested module slug <span className="font-mono text-orange-400 font-semibold">&ldquo;{slug}&rdquo;</span> does not
+            The requested module slug <span className="font-mono text-blue-400 font-semibold">&ldquo;{slug}&rdquo;</span> does not
             match any of the 20 blueprints defined in MultimediaToolKit.
           </p>
           <div className="pt-4">
             <Link
               href="/modules"
-              className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <span>Explore All 20 Modules</span>
               <ArrowRight className="h-4 w-4" />
@@ -78,7 +78,7 @@ export default function ModuleDetailPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-400 border border-orange-500/20">
+              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">
                 MODULE #{toolkitModule.id}
               </span>
               <span
@@ -101,7 +101,7 @@ export default function ModuleDetailPage() {
             {isOperational ? (
               <Link
                 href={toolkitModule.route || "/workspace"}
-                className="px-6 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-medium text-sm inline-flex items-center gap-2 shadow-lg shadow-orange-500/25 transition-all"
+                className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm inline-flex items-center gap-2 shadow-lg shadow-blue-500/25 transition-all"
               >
                 <Play className="h-4 w-4" />
                 <span>Launch Operational Tool</span>
@@ -138,7 +138,7 @@ export default function ModuleDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Specification 1: Blueprint Role */}
         <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-3">
-          <div className="flex items-center gap-2 text-orange-400">
+          <div className="flex items-center gap-2 text-blue-400">
             <Layers className="h-4 w-4" />
             <h3 className="font-bold text-sm text-white">Blueprint Role & Lifecycle</h3>
           </div>
@@ -211,7 +211,7 @@ export default function ModuleDetailPage() {
       {/* Ready-to-use Operational Modules Section */}
       <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4">
         <h3 className="text-base font-bold text-white flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-orange-400" />
+          <Sparkles className="h-4 w-4 text-blue-400" />
           <span>Currently Operational Tools Ready to Execute</span>
         </h3>
         <p className="text-xs text-slate-400">
@@ -221,10 +221,10 @@ export default function ModuleDetailPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
           <Link
             href="/workspace?tool=media-extractor"
-            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-orange-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
+            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-blue-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] text-orange-400 font-bold">#06</span>
+              <span className="font-mono text-[10px] text-blue-400 font-bold">#06</span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 Operational
               </span>
@@ -235,10 +235,10 @@ export default function ModuleDetailPage() {
 
           <Link
             href="/workspace?tool=idea-to-storyboard"
-            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-orange-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
+            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-blue-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] text-orange-400 font-bold">#17</span>
+              <span className="font-mono text-[10px] text-blue-400 font-bold">#17</span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 Operational
               </span>
@@ -249,10 +249,10 @@ export default function ModuleDetailPage() {
 
           <Link
             href="/projects"
-            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-orange-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
+            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-blue-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] text-orange-400 font-bold">#19</span>
+              <span className="font-mono text-[10px] text-blue-400 font-bold">#19</span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 Operational
               </span>
@@ -263,10 +263,10 @@ export default function ModuleDetailPage() {
 
           <Link
             href="/jobs"
-            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-orange-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
+            className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-blue-500/40 hover:bg-slate-900 transition-colors space-y-1.5"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] text-orange-400 font-bold">#20</span>
+              <span className="font-mono text-[10px] text-blue-400 font-bold">#20</span>
               <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 Operational
               </span>

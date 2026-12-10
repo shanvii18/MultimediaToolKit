@@ -87,7 +87,7 @@ export default function ProjectsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-400 text-xs font-mono">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-mono">
             <span>Module #19</span>
           </div>
           <h1 className="text-3xl font-extrabold text-white tracking-tight">
@@ -100,7 +100,7 @@ export default function ProjectsPage() {
 
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-medium text-xs flex items-center gap-2 shadow-lg shadow-orange-500/20 transition-all"
+          className="px-4 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-medium text-xs flex items-center gap-2 shadow-lg shadow-blue-500/20 transition-all"
         >
           <Plus className="h-4 w-4" />
           <span>New Project</span>
@@ -110,7 +110,7 @@ export default function ProjectsPage() {
       {/* Projects Section */}
       <div className="space-y-4">
         <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <FolderKanban className="h-4 w-4 text-orange-400" />
+          <FolderKanban className="h-4 w-4 text-blue-400" />
           <span>Workspaces</span>
         </h2>
 
@@ -121,7 +121,7 @@ export default function ProjectsPage() {
             <p className="text-xs text-slate-400">No project workspaces created yet.</p>
             <button
               onClick={() => setShowCreateModal(true)}
-              className="px-3 py-1.5 rounded-lg bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-medium"
+              className="px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-medium"
             >
               Create first workspace
             </button>
@@ -165,13 +165,13 @@ export default function ProjectsPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search files…"
-              className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
+              className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value)}
-            className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500"
+            className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
           >
             <option value="all">All types</option>
             <option value="image/">Images</option>
@@ -198,7 +198,7 @@ export default function ProjectsPage() {
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-slate-400">
-                    <File className="h-4 w-4 text-orange-400" />
+                    <File className="h-4 w-4 text-blue-400" />
                     <span className="font-mono text-[10px] text-slate-500">
                       {(asset.size / 1024).toFixed(1)} KB
                     </span>
@@ -234,7 +234,7 @@ export default function ProjectsPage() {
                   <a
                     href={ApiClient.getDownloadUrl(asset)}
                     download
-                    className="inline-flex items-center gap-1 text-[11px] text-orange-400 hover:text-orange-300 font-medium"
+                    className="inline-flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300 font-medium"
                   >
                     <Download className="h-3 w-3" />
                     <span>Download</span>
@@ -260,7 +260,7 @@ export default function ProjectsPage() {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="e.g., Autumn Cinematic Trailer"
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500"
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -271,7 +271,7 @@ export default function ProjectsPage() {
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="Brief summary of creative objectives..."
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-orange-500"
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
 
@@ -286,7 +286,7 @@ export default function ProjectsPage() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-medium text-xs transition-colors"
+                  className="px-4 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white font-medium text-xs transition-colors"
                 >
                   {creating ? "Creating..." : "Create Project"}
                 </button>
