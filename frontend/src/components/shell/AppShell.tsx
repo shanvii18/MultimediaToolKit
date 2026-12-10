@@ -126,7 +126,7 @@ export function AppShell({ children }: AppShellProps) {
   const sidebarWide = !collapsed || mobileOpen;
 
   return (
-    <div className="min-h-screen flex bg-slate-950 text-slate-100 antialiased selection:bg-orange-500 selection:text-white">
+    <div className="min-h-screen flex bg-slate-950 text-slate-100 antialiased selection:bg-blue-500 selection:text-white">
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />
@@ -140,8 +140,8 @@ export function AppShell({ children }: AppShellProps) {
       >
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/80">
           <Link href="/" className="flex items-center gap-3 overflow-hidden">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-orange-500 via-amber-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
-              <Layers className="h-5 w-5 text-white" />
+            <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
+              <Layers className="h-5 w-5 text-emerald-200" />
             </div>
             {sidebarWide && (
               <div className="flex flex-col">
@@ -169,12 +169,12 @@ export function AppShell({ children }: AppShellProps) {
                 href={item.href}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
-                    ? "bg-gradient-to-r from-orange-500/20 to-amber-500/10 text-orange-400 border border-orange-500/30 shadow-sm"
+                    ? "bg-blue-500/15 text-blue-300 border border-blue-500/30 shadow-sm"
                     : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
                 }`}
                 title={!sidebarWide ? item.label : undefined}
               >
-                <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-orange-400" : "text-slate-400"}`} />
+                <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-blue-400" : "text-slate-400"}`} />
                 {sidebarWide && <span>{item.label}</span>}
               </Link>
             );
@@ -221,7 +221,7 @@ export function AppShell({ children }: AppShellProps) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="hidden md:inline text-xs font-mono px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-400 border border-orange-500/20 truncate">
+            <span className="hidden md:inline text-xs font-mono px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 truncate">
               TEXT · IMAGE · AUDIO · VIDEO · ANIMATION
             </span>
           </div>
@@ -231,7 +231,7 @@ export function AppShell({ children }: AppShellProps) {
               href={`${API_BASE}/docs`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden sm:flex text-xs text-slate-400 hover:text-orange-400 transition-colors items-center gap-1 font-mono"
+              className="hidden sm:flex text-xs text-slate-400 hover:text-blue-400 transition-colors items-center gap-1 font-mono"
             >
               <span>API Docs</span>
               <ExternalLink className="h-3 w-3" />
