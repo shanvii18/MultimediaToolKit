@@ -22,6 +22,19 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Headings use the display face everywhere (D56). */
+h1, h2 {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Film-grain texture for the landing hero; pure CSS, no image request. */
+.grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+html.light .grain { background-image: radial-gradient(rgba(11, 18, 32, 0.06) 1px, transparent 1px); }
+
 /* Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
   *,
