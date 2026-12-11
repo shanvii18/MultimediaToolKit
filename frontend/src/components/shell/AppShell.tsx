@@ -3,28 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Layers,
-  LayoutDashboard,
-  Grid,
-  FolderKanban,
-  Activity,
-  ChevronLeft,
-  ChevronRight,
-  Server,
-  Sparkles,
-  ExternalLink,
-  Shuffle,
-  Menu,
-  X,
-  Sun,
-  Moon,
-  LogIn,
-  LogOut,
-  KeyRound,
-  ShieldCheck,
-  UserCog,
-} from "lucide-react";
+import { ExternalLink, KeyRound, LogIn, LogOut, Menu, Moon, Sun, UserCog, X } from "lucide-react";
 import { ApiClient, API_BASE, BackendStatus, Me, getBackendStatus } from "@/services/apiClient";
 
 interface AppShellProps {
@@ -41,7 +20,6 @@ function currentTheme(): Theme {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>("dark");
   const [me, setMe] = useState<Me | null>(null);
@@ -113,128 +91,69 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   const navItems = [
-    { label: "Dashboard", href: "/", icon: LayoutDashboard },
-    { label: "Convert Media", href: "/convert", icon: Shuffle },
-    { label: "Idea & Creation Studio", href: "/workspace", icon: Sparkles },
-    { label: "Modules Directory", href: "/modules", icon: Grid },
-    { label: "Projects & Media Library", href: "/projects", icon: FolderKanban },
-    { label: "Conversion History", href: "/jobs", icon: Activity },
-    ...(me?.role === "admin" ? [{ label: "Admin", href: "/admin", icon: ShieldCheck }] : []),
+    ...(me ? [{ label: "Dashboard", href: "/dashboard" }] : []),
+    { label: "Convert", href: "/convert" },
+    { label: "Studio", href: "/workspace" },
+    { label: "Modules", href: "/modules" },
+    { label: "Library", href: "/projects" },
+    { label: "History", href: "/jobs" },
+    ...(me?.role === "admin" ? [{ label: "Admin", href: "/admin" }] : []),
   ];
 
   const isDevUser = me?.auth_mode === "dev_open" && me.email.endsWith("@localhost");
-  const sidebarWide = !collapsed || mobileOpen;
+  const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const statusLabel =
+    backendStatus === "online"
+      ? "Online"
+      : backendStatus === "waking"
+      ? "Waking up…"
+      : backendStatus === "checking"
+      ? "Checking"
+      : "Unreachable";
+  const statusDot =
+    backendStatus === "online" ? "bg-emerald-400" : backendStatus === "unreachable" ? "bg-rose-400" : "bg-amber-400 animate-pulse";
 
   return (
-    <div className="min-h-screen flex bg-slate-950 text-slate-100 antialiased selection:bg-blue-500 selection:text-white">
-      {/* Mobile backdrop */}
-      {mobileOpen && (
-        <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={`fixed lg:static inset-y-0 left-0 transition-all duration-300 border-r border-slate-800 bg-slate-900/95 lg:bg-slate-900/60 backdrop-blur-xl flex flex-col z-50 ${
-          sidebarWide ? "w-64" : "w-20"
-        } ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
-      >
-        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/80">
-          <Link href="/" className="flex items-center gap-3 overflow-hidden">
-            <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
-              <Layers className="h-5 w-5 text-emerald-200" />
-            </div>
-            {sidebarWide && (
-              <div className="flex flex-col">
-                <span className="font-semibold text-sm tracking-tight text-white">MultimediaToolKit</span>
-                <span className="text-[10px] text-slate-400 uppercase tracking-widest font-mono">20 conversions</span>
-              </div>
-            )}
+    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased selection:bg-blue-500 selection:text-white">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center gap-3 sm:gap-6">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0" aria-label="MultimediaToolKit home">
+            <BrandMark />
+            <span className="font-display font-extrabold text-[15px] sm:text-[17px] tracking-tight text-white leading-none">
+              multimedia<span className="text-emerald-300">toolkit</span>
+            </span>
           </Link>
-          <button
-            onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed(!collapsed))}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
-            title={mobileOpen ? "Close menu" : collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {mobileOpen ? <X className="h-4 w-4" /> : collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-        </div>
 
-        <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"));
-            const Icon = item.icon;
-            return (
+          <nav className="hidden lg:flex items-center gap-1 flex-1">
+            {navItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  isActive
-                    ? "bg-blue-500/15 text-blue-300 border border-blue-500/30 shadow-sm"
-                    : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+                className={`relative px-3 py-2 text-sm font-medium transition-colors ${
+                  isActive(item.href) ? "text-white" : "text-slate-400 hover:text-white"
                 }`}
-                title={!sidebarWide ? item.label : undefined}
               >
-                <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-blue-400" : "text-slate-400"}`} />
-                {sidebarWide && <span>{item.label}</span>}
+                {item.label}
+                {isActive(item.href) && <span className="absolute left-3 right-3 -bottom-[13px] h-0.5 rounded-full bg-emerald-300" />}
               </Link>
-            );
-          })}
-        </nav>
+            ))}
+          </nav>
 
-        <div className="p-3 border-t border-slate-800/80">
-          <div
-            className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${
-              backendStatus === "online"
-                ? "bg-emerald-950/40 text-emerald-400 border border-emerald-800/50"
-                : backendStatus === "unreachable"
-                ? "bg-rose-950/40 text-rose-400 border border-rose-800/50"
-                : "bg-amber-950/40 text-amber-400 border border-amber-800/50"
-            }`}
-          >
-            <Server className="h-3.5 w-3.5 shrink-0" />
-            {sidebarWide && (
-              <div className="flex-1 flex items-center justify-between">
-                <span>Processing API</span>
-                <span className="font-mono text-[10px] uppercase font-semibold">
-                  {backendStatus === "online"
-                    ? "● Online"
-                    : backendStatus === "waking"
-                    ? "Waking up…"
-                    : backendStatus === "checking"
-                    ? "Checking"
-                    : "Unreachable"}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      </aside>
-
-      {/* Main content frame */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-slate-800 bg-slate-900/40 backdrop-blur-md flex items-center justify-between px-4 sm:px-6 z-30 gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800/60"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open menu"
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-400"
+              title={`Processing API: ${statusLabel}`}
             >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="hidden md:inline text-xs font-mono px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 truncate">
-              TEXT · IMAGE · AUDIO · VIDEO · ANIMATION
+              <span className={`h-2 w-2 rounded-full ${statusDot}`} />
+              <span className="hidden md:inline">{statusLabel}</span>
             </span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-4">
             <a
               href={`${API_BASE}/docs`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden sm:flex text-xs text-slate-400 hover:text-blue-400 transition-colors items-center gap-1 font-mono"
+              className="hidden md:flex text-xs text-slate-400 hover:text-white transition-colors items-center gap-1 font-mono"
             >
-              <span>API Docs</span>
-              <ExternalLink className="h-3 w-3" />
+              API <ExternalLink className="h-3 w-3" />
             </a>
             <button
               onClick={toggleTheme}
@@ -244,13 +163,15 @@ export function AppShell({ children }: AppShellProps) {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <div className="h-4 w-px bg-slate-800" />
             {me ? (
-              <div className="flex items-center gap-2">
-                <div className="h-7 w-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-medium text-slate-300 uppercase">
+              <div className="flex items-center gap-1">
+                <span
+                  className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-emerald-300 text-[11px] font-bold text-slate-950 uppercase flex items-center justify-center"
+                  aria-hidden
+                >
                   {me.email.slice(0, 2)}
-                </div>
-                <span className="text-xs text-slate-300 font-medium hidden sm:inline max-w-[12rem] truncate" title={me.email}>
+                </span>
+                <span className="text-xs text-slate-300 font-medium hidden xl:inline max-w-[11rem] truncate ml-1" title={me.email}>
                   {isDevUser ? "Local developer" : me.email}
                 </span>
                 {!isDevUser && (
@@ -265,31 +186,83 @@ export function AppShell({ children }: AppShellProps) {
                 )}
               </div>
             ) : (
-              <Link href="/login" className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white">
+              <Link
+                href="/login"
+                className="flex items-center gap-1.5 text-sm font-semibold px-3 sm:px-4 py-2 rounded-full bg-white text-slate-950 hover:bg-emerald-200 transition-colors"
+                aria-label="Sign in"
+              >
                 <LogIn className="h-4 w-4" />
-                <span>Sign in</span>
+                <span className="hidden sm:inline">Sign in</span>
               </Link>
             )}
+            <button
+              className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800/60"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            >
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
-        </header>
+        </div>
 
-        {needsSignIn && !["/login", "/forgot-password", "/reset-password"].includes(pathname) && (
-          <div className="px-4 sm:px-6 py-3 bg-amber-950/40 border-b border-amber-800/50 text-amber-300 text-sm flex flex-wrap items-center gap-3">
-            <KeyRound className="h-4 w-4 shrink-0" />
-            <span>Sign in or create a free account to convert files and see your history.</span>
-            <Link href="/login" className="underline font-medium">
-              Sign in
-            </Link>
-            <Link href="/login?mode=signup" className="underline font-medium">
-              Create account
-            </Link>
-          </div>
+        {mobileOpen && (
+          <nav className="lg:hidden border-t border-slate-800/80 px-4 py-3 grid grid-cols-2 gap-1">
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`px-3 py-2.5 rounded-lg text-sm font-medium ${
+                  isActive(item.href) ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         )}
+      </header>
 
-        <main className="flex-1 overflow-y-auto">
-          {children}
-        </main>
-      </div>
+      {needsSignIn && !["/login", "/forgot-password", "/reset-password"].includes(pathname) && (
+        <div className="px-4 sm:px-6 py-3 bg-amber-950/40 border-b border-amber-800/50 text-amber-300 text-sm flex flex-wrap items-center justify-center gap-3">
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span>Sign in or create a free account to convert files and see your history.</span>
+          <Link href="/login" className="underline font-medium">
+            Sign in
+          </Link>
+          <Link href="/login?mode=signup" className="underline font-medium">
+            Create account
+          </Link>
+        </div>
+      )}
+
+      <main className="flex-1">{children}</main>
+
+      <footer className="border-t border-slate-800/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <BrandMark small />
+            <span>Five formats, twenty conversions. Built by a final-year CS student.</span>
+          </div>
+          <div className="flex items-center gap-4 font-mono">
+            <Link href="/convert" className="hover:text-white">convert</Link>
+            <Link href="/modules" className="hover:text-white">modules</Link>
+            <a href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer" className="hover:text-white">
+              api docs
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
+  );
+}
+
+/** Two offset shapes: one thing becoming another. */
+export function BrandMark({ small = false }: { small?: boolean }) {
+  const size = small ? 18 : 28;
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
+      <rect x="2" y="2" width="18" height="18" rx="5" fill="#3B82F6" />
+      <circle cx="21" cy="21" r="9" fill="#86EFAC" fillOpacity={0.92} />
+    </svg>
   );
 }
