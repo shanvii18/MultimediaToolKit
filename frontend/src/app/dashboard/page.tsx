@@ -43,10 +43,10 @@ export default function DashboardPage() {
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-10">
       {/* Hero Welcome banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-slate-900 border border-blue-500/30 p-8 shadow-2xl">
+      <div className="relative overflow-hidden rounded-3xl bg-slate-900 border border-crimson-500/30 p-8 shadow-2xl">
         <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-400/10 border border-emerald-400/30 text-emerald-300 text-xs font-mono">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-500/10 border border-crimson-500/30 text-crimson-300 text-xs font-mono">
+            <span className="h-1.5 w-1.5 rounded-full bg-crimson-500" />
             <span>Text · Image · Audio · Video · Animation</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
@@ -59,7 +59,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <Link
               href="/workspace"
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm flex items-center gap-2 shadow-lg shadow-blue-500/25 transition-all"
+              className="px-5 py-2.5 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white font-medium text-sm flex items-center gap-2 shadow-lg shadow-crimson-500/25 transition-all"
             >
               <span>Start converting</span>
               <ArrowRight className="h-4 w-4" />
@@ -81,7 +81,7 @@ export default function DashboardPage() {
             <h2 className="text-xl font-bold text-white">Featured Operational Modules</h2>
             <p className="text-xs text-slate-400">Core capabilities deployed and ready for immediate execution</p>
           </div>
-          <Link href="/modules" className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1">
+          <Link href="/modules" className="text-xs text-crimson-400 hover:text-crimson-300 flex items-center gap-1">
             <span>Explore full catalog</span>
             <ArrowRight className="h-3 w-3" />
           </Link>
@@ -92,21 +92,21 @@ export default function DashboardPage() {
             <Link
               key={module.id}
               href={module.route || `/workspace?tool=${module.slug}`}
-              className="group p-5 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-blue-500/40 hover:bg-slate-800/60 transition-all duration-200 flex flex-col justify-between"
+              className="group p-5 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-crimson-500/40 hover:bg-slate-800/60 transition-all duration-200 flex flex-col justify-between"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-blue-400 font-semibold">#{module.id}</span>
+                  <span className="font-mono text-xs text-crimson-400 font-semibold">#{module.id}</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                     Live
                   </span>
                 </div>
-                <h3 className="font-semibold text-white group-hover:text-blue-400 transition-colors text-sm">
+                <h3 className="font-semibold text-white group-hover:text-crimson-400 transition-colors text-sm">
                   {module.name}
                 </h3>
                 <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">{module.description}</p>
               </div>
-              <div className="pt-4 flex items-center text-xs text-blue-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="pt-4 flex items-center text-xs text-crimson-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                 <span>
                   {module.slug === "project-workspace-media-library"
                     ? "Open Projects"
@@ -127,7 +127,7 @@ export default function DashboardPage() {
         <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <FolderKanban className="h-5 w-5 text-blue-400" />
+              <FolderKanban className="h-5 w-5 text-crimson-400" />
               <h3 className="font-bold text-white text-base">Projects & Workspaces</h3>
             </div>
             <Link href="/projects" className="text-xs text-slate-400 hover:text-white">
@@ -142,7 +142,7 @@ export default function DashboardPage() {
               <p className="text-xs text-slate-400">No projects created yet.</p>
               <Link
                 href="/projects"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-crimson-500/10 border border-crimson-500/30 text-crimson-400 text-xs"
               >
                 Create initial project
               </Link>

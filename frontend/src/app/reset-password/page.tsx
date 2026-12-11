@@ -50,7 +50,7 @@ export default function ResetPasswordPage() {
   };
 
   const input =
-    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500";
+    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500";
 
   return (
     <div className="p-4 sm:p-8 max-w-md mx-auto space-y-6 pt-16">
@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
+            className="w-full px-6 py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center justify-center gap-2"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
             <span>{busy ? "Saving…" : "Set new password"}</span>

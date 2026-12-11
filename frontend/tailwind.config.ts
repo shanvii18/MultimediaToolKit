@@ -9,37 +9,57 @@ const config: Config = {
   darkMode: "class",
   theme: {
     extend: {
-      // Brand: "Ocean + Mint" (D55). Blue for actions, mint for success/highlights;
-      // amber stays for warnings and rose for errors.
+      // Brand: "Crimson Core" (D57). Crimson for actions and highlights on near-black;
+      // emerald stays for success, amber for warnings, rose for errors.
       colors: {
-        brand: {
-          blue: "#3B82F6",
-          "blue-deep": "#1D4ED8",
-          mint: "#86EFAC",
-          navy: "#0B1220",
+        crimson: {
+          50: "#FFF0F2",
+          100: "#FFDDE2",
+          200: "#FFBFC8",
+          300: "#FF8A9A",
+          400: "#FF4D63",
+          500: "#FF1F3D",
+          600: "#E0102D",
+          700: "#B80A24",
+          800: "#8F0A1F",
+          900: "#5E0815",
+          950: "#33040B",
+        },
+        // The app is written with Tailwind's slate greys, which are tinted blue. Re-map them to
+        // neutral greys so every surface, border and muted text is a true black/grey.
+        slate: {
+          50: "#FAFAFA",
+          100: "#F4F4F5",
+          200: "#E4E4E7",
+          300: "#D4D4D8",
+          400: "#A1A1AA",
+          500: "#71717A",
+          600: "#52525B",
+          700: "#2E2E33",
+          800: "#1C1C1F",
+          900: "#0E0E10",
+          950: "#050505",
         },
       },
       keyframes: {
         marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },
-        aurora: {
-          "0%, 100%": { transform: "translate(0, 0) scale(1)" },
-          "33%": { transform: "translate(8%, -6%) scale(1.15)" },
-          "66%": { transform: "translate(-6%, 5%) scale(0.95)" },
-        },
-        "word-in": {
-          from: { opacity: "0", transform: "translateY(0.35em) rotate(-2deg)" },
-          to: { opacity: "1", transform: "translateY(0) rotate(0)" },
-        },
       },
       animation: {
         marquee: "marquee 40s linear infinite",
-        aurora: "aurora 18s ease-in-out infinite",
-        "aurora-slow": "aurora 26s ease-in-out infinite reverse",
-        "word-in": "word-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both",
+      },
+      // Sharp, machined corners everywhere (D57); pills and avatars keep rounded-full.
+      borderRadius: {
+        sm: "1px",
+        DEFAULT: "2px",
+        md: "2px",
+        lg: "3px",
+        xl: "3px",
+        "2xl": "4px",
+        "3xl": "6px",
       },
       fontFamily: {
         sans: ["var(--font-sans)", '"Segoe UI"', "Roboto", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-sans)", "sans-serif"],
+        display: ["var(--font-sans)", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "Consolas", "monospace"],
       },
     },

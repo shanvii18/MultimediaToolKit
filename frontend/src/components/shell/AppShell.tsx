@@ -114,13 +114,13 @@ export function AppShell({ children }: AppShellProps) {
     backendStatus === "online" ? "bg-emerald-400" : backendStatus === "unreachable" ? "bg-rose-400" : "bg-amber-400 animate-pulse";
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased selection:bg-blue-500 selection:text-white">
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
+    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased selection:bg-crimson-500 selection:text-white">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center gap-3 sm:gap-6">
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0" aria-label="MultimediaToolKit home">
             <BrandMark />
-            <span className="font-display font-extrabold text-[15px] sm:text-[17px] tracking-tight text-white leading-none">
-              multimedia<span className="text-emerald-300">toolkit</span>
+            <span className="font-bold text-[14px] sm:text-[15px] tracking-[0.28em] text-white leading-none">
+              MMTK<span className="text-crimson-500">{"//"}</span>CORE
             </span>
           </Link>
 
@@ -129,12 +129,12 @@ export function AppShell({ children }: AppShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative px-3 py-2 text-sm font-medium transition-colors ${
-                  isActive(item.href) ? "text-white" : "text-slate-400 hover:text-white"
+                className={`relative px-3 py-2 text-[12px] font-medium uppercase tracking-[0.18em] transition-colors ${
+                  isActive(item.href) ? "text-white" : "text-slate-500 hover:text-crimson-400"
                 }`}
               >
                 {item.label}
-                {isActive(item.href) && <span className="absolute left-3 right-3 -bottom-[13px] h-0.5 rounded-full bg-emerald-300" />}
+                {isActive(item.href) && <span className="absolute left-3 right-3 -bottom-[13px] h-0.5 bg-crimson-500 shadow-[0_0_10px_#FF1F3D]" />}
               </Link>
             ))}
           </nav>
@@ -166,7 +166,7 @@ export function AppShell({ children }: AppShellProps) {
             {me ? (
               <div className="flex items-center gap-1">
                 <span
-                  className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-emerald-300 text-[11px] font-bold text-slate-950 uppercase flex items-center justify-center"
+                  className="h-8 w-8 hex bg-crimson-500 text-[11px] font-bold text-black uppercase flex items-center justify-center"
                   aria-hidden
                 >
                   {me.email.slice(0, 2)}
@@ -188,7 +188,7 @@ export function AppShell({ children }: AppShellProps) {
             ) : (
               <Link
                 href="/login"
-                className="flex items-center gap-1.5 text-sm font-semibold px-3 sm:px-4 py-2 rounded-full bg-white text-slate-950 hover:bg-emerald-200 transition-colors"
+                className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.2em] px-3 sm:px-4 py-2 border border-crimson-500 text-crimson-400 hover:bg-crimson-500 hover:text-black transition-colors"
                 aria-label="Sign in"
               >
                 <LogIn className="h-4 w-4" />
@@ -241,7 +241,7 @@ export function AppShell({ children }: AppShellProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <BrandMark small />
-            <span>Five formats, twenty conversions. Built by a final-year CS student.</span>
+            <span className="font-mono">MMTK//CORE · five formats, twenty conversions · built by a final-year CS student</span>
           </div>
           <div className="flex items-center gap-4 font-mono">
             <Link href="/convert" className="hover:text-white">convert</Link>
@@ -256,13 +256,12 @@ export function AppShell({ children }: AppShellProps) {
   );
 }
 
-/** Two offset shapes: one thing becoming another. */
+/** A pulsing crimson core: the brand mark. */
 export function BrandMark({ small = false }: { small?: boolean }) {
-  const size = small ? 18 : 28;
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
-      <rect x="2" y="2" width="18" height="18" rx="5" fill="#3B82F6" />
-      <circle cx="21" cy="21" r="9" fill="#86EFAC" fillOpacity={0.92} />
-    </svg>
+    <span
+      aria-hidden
+      className={`${small ? "h-2.5 w-2.5" : "h-3 w-3"} shrink-0 bg-crimson-500 shadow-[0_0_14px_#FF1F3D] animate-pulse`}
+    />
   );
 }

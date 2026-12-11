@@ -48,7 +48,7 @@ export default function AccountPage() {
   };
 
   const input =
-    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500";
+    "w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500";
 
   return (
     <div className="p-4 sm:p-8 max-w-xl mx-auto space-y-6">
@@ -96,7 +96,7 @@ export default function AccountPage() {
         <button
           type="submit"
           disabled={busy || !current || !next}
-          className="px-5 py-2.5 rounded-xl bg-blue-500 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center gap-2"
+          className="px-5 py-2.5 rounded-xl bg-crimson-500 disabled:opacity-50 text-white font-medium text-sm inline-flex items-center gap-2"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
           Change password
