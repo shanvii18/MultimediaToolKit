@@ -28,13 +28,13 @@ export const PAIR_LABELS: Record<string, string> = {
 
 /** Headline examples for the hero: "Turn your {from} into {to}." */
 export const HERO_EXAMPLES: { from: string; to: string; id: string }[] = [
-  { from: "video", to: "a GIF", id: "video_to_animation" },
+  { from: "video", to: "a gif", id: "video_to_animation" },
   { from: "voice note", to: "a transcript", id: "audio_to_text" },
-  { from: "photo", to: "a spoken story", id: "image_to_audio" },
-  { from: "script", to: "a narrated video", id: "text_to_video" },
+  { from: "photo", to: "a voice", id: "image_to_audio" },
+  { from: "script", to: "a film", id: "text_to_video" },
   { from: "song", to: "a visualiser", id: "audio_to_video" },
-  { from: "GIF", to: "a contact sheet", id: "animation_to_image" },
-  { from: "idea", to: "a poster", id: "text_to_image" },
+  { from: "gif", to: "a poster", id: "animation_to_image" },
+  { from: "idea", to: "an image", id: "text_to_image" },
   { from: "lecture", to: "notes", id: "video_to_text" },
 ];
 

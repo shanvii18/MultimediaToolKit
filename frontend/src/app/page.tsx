@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { FormatIcon, FORMAT_LABELS } from "@/components/convert/ConvertUi";
-import { FormatNetwork } from "@/components/landing/FormatNetwork";
+import { CoreHero } from "@/components/landing/CoreHero";
+import { NeuralCanvas } from "@/components/landing/NeuralCanvas";
 import { Reveal } from "@/components/landing/Reveal";
 import { FORMATS, HERO_EXAMPLES, PAIR_LABELS, pairId } from "@/components/landing/conversions";
 
-const STEP_MS = 2600;
+const STEP_MS = 2800;
+const GLYPHS = "!<>-_\\/[]{}=+*^?#ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
 
 /** Numbers come from the measurement scripts in the repo (results/*.md); none are estimates. */
 const STATS = [
@@ -19,164 +21,212 @@ const STATS = [
 ];
 
 const STEPS = [
-  { n: "01", title: "Drop a file", body: "Or type text. Images, audio, video, GIFs: whatever you have." },
-  { n: "02", title: "Pick what it becomes", body: "Fast on-server modes by default, AI modes one click away." },
-  { n: "03", title: "Download", body: "Watch it run live, then keep it in your private history." },
+  { n: "01", title: "Feed it", body: "Drop a file or type text: images, audio, video, GIFs, whatever you have." },
+  { n: "02", title: "Pick the output", body: "Fast on-server modes by default, AI modes one click away." },
+  { n: "03", title: "Extract", body: "Watch it run live, download the result, keep it in your private history." },
 ];
+
+const LOG = [
+  "video_to_animation · talk.mp4 → talk.gif · 1.9 s",
+  "audio_to_text · whisper · transcript ready",
+  "image_to_audio · describe → speech",
+  "cache hit · sha256 · 0.03 s",
+  "text_to_video · narrated scenes",
+  "animation_to_image · contact sheet",
+  "worker isolated · watchdog armed · limit 300 s",
+  "video_to_image · best frame · sharpness scored",
+];
+
+/** Text that "decrypts" into its new value through random glyphs. */
+function useScramble(target: string, delay = 0): string {
+  const [shown, setShown] = useState(target);
+  const prev = useRef(target);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(target);
+      prev.current = target;
+      return;
+    }
+    let frame = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const length = Math.max(target.length, prev.current.length);
+    const start = setTimeout(() => {
+      timer = setInterval(() => {
+        let out = "";
+        for (let i = 0; i < length; i++) {
+          const ch = target[i] ?? "";
+          out += i < frame / 2 || ch === " " ? ch : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        }
+        setShown(out);
+        if (++frame > length * 2 + 2) {
+          clearInterval(timer);
+          setShown(target);
+          prev.current = target;
+        }
+      }, 28);
+    }, delay);
+    return () => {
+      clearTimeout(start);
+      if (timer) clearInterval(timer);
+    };
+  }, [target, delay]);
+  return shown;
+}
+
+function Clock() {
+  const [now, setNow] = useState("");
+  useEffect(() => {
+    const tick = () => setNow(new Date().toTimeString().slice(0, 8));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span>{now}</span>;
+}
 
 export default function LandingPage() {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (paused) return;
     const timer = setInterval(() => setIndex((i) => (i + 1) % HERO_EXAMPLES.length), STEP_MS);
     return () => clearInterval(timer);
-  }, [paused]);
+  }, []);
 
   const example = HERO_EXAMPLES[index];
-  const marquee = Object.keys(PAIR_LABELS);
+  const from = useScramble(example.from);
+  const to = useScramble(example.to, 180);
 
   return (
-    <div className="overflow-hidden">
+    <div className="overflow-hidden bg-[#030303]">
       {/* ---------- Hero ---------- */}
-      <section
-        className="relative isolate"
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
-          e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
-        }}
-      >
-        {/* Slow aurora light, a glow that follows the cursor, and film grain. */}
-        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
-          <div className="absolute -top-40 right-[-10%] h-[38rem] w-[38rem] rounded-full bg-blue-600/25 blur-[120px] animate-aurora" />
-          <div className="absolute top-40 right-[20%] h-[26rem] w-[26rem] rounded-full bg-emerald-300/15 blur-[110px] animate-aurora-slow" />
-          <div
-            className="absolute inset-0"
-            style={{ background: "radial-gradient(500px circle at var(--mx, 70%) var(--my, 40%), rgba(134, 239, 172, 0.10), transparent 60%)" }}
-          />
-          <div className="absolute inset-0 grain" />
+      <section className="relative isolate min-h-[calc(100vh-4rem)] flex flex-col">
+        <div className="absolute inset-0 -z-10 pointer-events-none" aria-hidden>
+          <NeuralCanvas className="absolute inset-0 w-full h-full" />
+          <div className="sweep" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_50%,transparent_40%,#000_100%)]" />
+          <div className="absolute inset-0 scanlines" />
         </div>
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-14 pb-16 lg:pt-20 lg:pb-24 grid lg:grid-cols-[1.1fr_1fr] gap-10 items-center">
-          <div className="space-y-8">
-            <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              text · image · audio · video · animation
+        {[
+          "left-4 top-4 border-l-2 border-t-2",
+          "right-4 top-4 border-r-2 border-t-2",
+          "left-4 bottom-12 border-l-2 border-b-2",
+          "right-4 bottom-12 border-r-2 border-b-2",
+        ].map((c) => (
+          <span key={c} className={`absolute h-6 w-6 border-crimson-500/70 pointer-events-none ${c}`} aria-hidden />
+        ))}
+
+        <div className="flex-1 max-w-7xl w-full mx-auto px-6 sm:px-10 py-12 lg:py-0 grid lg:grid-cols-[1.05fr_1fr] gap-12 items-center">
+          <div>
+            <p className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500">
+              <span className="h-px w-9 bg-crimson-500" />
+              Multimedia conversion engine
             </p>
 
-            <h1
-              className="font-display font-extrabold text-[2.6rem] leading-[1.02] sm:text-6xl xl:text-7xl text-white min-h-[5.2em] sm:min-h-[4.2em]"
-              onMouseEnter={() => setPaused(true)}
-              onMouseLeave={() => setPaused(false)}
-            >
+            <h1 className="mt-6 mb-7 font-bold text-[2.7rem] sm:text-6xl xl:text-[5.5rem] leading-[0.92] text-white min-h-[3.9em]">
               Turn your
               <br />
-              <span key={`f${index}`} className="inline-block animate-word-in text-blue-400">
-                {example.from}
-              </span>
+              <span className="text-crimson-500 glow-text">{from}</span>
               <br />
-              into{" "}
-              <span key={`t${index}`} className="inline-block animate-word-in text-emerald-300" style={{ animationDelay: "120ms" }}>
-                {example.to}
-                <span className="text-slate-600">.</span>
-              </span>
+              into <span className="text-crimson-500 glow-text">{to}</span>
             </h1>
 
-            <p className="text-lg text-slate-300 max-w-xl leading-relaxed">
-              One place to convert any media into any other. Most conversions run right on the server in seconds;
-              AI modes are there when you want something new made.
+            <p className="font-mono text-sm leading-7 text-slate-400 max-w-lg">
+              Text, image, audio, video, animation. Feed it anything; it rebuilds it as anything else. FFmpeg, Whisper and AI
+              wired into one core.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="mt-9 flex flex-wrap gap-3.5">
               <Link
                 href={`/convert/${example.id}`}
-                className="group inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-semibold transition-colors"
+                className="cut-corner inline-flex items-center gap-2 px-7 py-4 bg-crimson-500 text-black text-[13px] font-bold uppercase tracking-[0.25em] shadow-[0_0_40px_rgba(255,31,61,0.55)] hover:brightness-125 hover:-translate-x-0.5 hover:-translate-y-0.5 transition"
               >
-                Try {example.from} → {example.to.replace(/^an? /, "")}
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                Initialize <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/convert"
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-slate-700 text-slate-200 hover:border-emerald-300 hover:text-white font-semibold transition-colors"
+                className="inline-flex items-center px-7 py-4 border border-crimson-500 text-crimson-400 text-[13px] font-bold uppercase tracking-[0.25em] hover:bg-crimson-500/30 hover:text-white transition"
               >
-                See all conversions
+                All 20 links
               </Link>
-            </div>
-
-            <div className="flex gap-1.5" aria-hidden>
-              {HERO_EXAMPLES.map((e, i) => (
-                <button
-                  key={e.id + i}
-                  onClick={() => setIndex(i)}
-                  className={`h-1 rounded-full transition-all ${i === index ? "w-8 bg-emerald-300" : "w-3 bg-slate-700 hover:bg-slate-500"}`}
-                  tabIndex={-1}
-                />
-              ))}
             </div>
           </div>
 
-          <FormatNetwork activeId={example.id} />
+          <CoreHero activeId={example.id} />
+        </div>
+
+        <div className="hidden md:block absolute left-10 bottom-14 font-mono text-[10px] uppercase tracking-[0.2em] leading-5 text-slate-500" aria-hidden>
+          SYS <span className="text-crimson-500">online</span>
+          <br />
+          Formats <span className="text-crimson-500">5</span> · Links <span className="text-crimson-500">20</span>
+          <br />
+          Cache <span className="text-crimson-500">159×</span> · <Clock />
+        </div>
+        <div className="hidden md:block absolute right-10 top-8 text-right font-mono text-[10px] uppercase tracking-[0.2em] leading-5 text-slate-500" aria-hidden>
+          Isolation <span className="text-crimson-500">on</span>
+          <br />
+          Watchdog <span className="text-crimson-500">300 s</span>
+          <br />
+          Tests <span className="text-crimson-500">259</span>
+        </div>
+
+        <div className="relative border-t border-slate-800 bg-black/90 h-9 overflow-hidden whitespace-nowrap font-mono text-[11px] text-slate-500">
+          <div className="inline-block py-2.5 animate-marquee">
+            {[...LOG, ...LOG].map((line, i) => (
+              <span key={i} className="px-4">
+                <span className="text-crimson-500">▲</span> {line}
+                <span className="pl-8 text-slate-700">{"//"}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ---------- Marquee ---------- */}
-      <div className="bg-emerald-300 text-slate-950 py-3 -rotate-1 scale-[1.02] border-y border-emerald-400">
-        <div className="flex w-max animate-marquee">
-          {[...marquee, ...marquee].map((id, i) => (
-            <span key={i} className="flex items-center gap-3 px-4 font-display font-bold uppercase text-sm tracking-wide whitespace-nowrap">
-              {id.replace("_to_", " → ")}
-              <span className="text-blue-700">✺</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
       {/* ---------- Matrix ---------- */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-24 space-y-10">
+      <section className="max-w-7xl mx-auto px-6 sm:px-10 py-24 space-y-10">
         <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-white max-w-2xl leading-[1.05]">
-            Every pair.
-            <br />
-            <span className="text-slate-500">One click away.</span>
-          </h2>
-          <p className="text-slate-400 max-w-sm">
-            Rows are what you have, columns are what you want. Pick a square to start.
-          </p>
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// routing table"}</p>
+            <h2 className="font-bold text-4xl sm:text-5xl text-white leading-[1.02]">
+              Every pair.
+              <br />
+              <span className="text-slate-600">One click away.</span>
+            </h2>
+          </div>
+          <p className="font-mono text-sm text-slate-500 max-w-sm">Rows: what you have. Columns: what you want. Pick a cell.</p>
         </Reveal>
 
-        <Reveal delay={120} className="overflow-x-auto -mx-4 px-4">
-          <div className="grid grid-cols-[7rem_repeat(5,minmax(8.5rem,1fr))] gap-2 min-w-[50rem]">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-slate-500 self-end pb-2">from ↓ to →</div>
-            {FORMATS.map((to) => (
-              <div key={to} className="flex items-center gap-2 pb-2 text-sm font-semibold text-slate-300">
-                <FormatIcon format={to} className="h-4 w-4 text-emerald-300" />
-                {FORMAT_LABELS[to]}
+        <Reveal delay={120} className="overflow-x-auto -mx-6 px-6">
+          <div className="grid grid-cols-[7rem_repeat(5,minmax(8.5rem,1fr))] gap-1.5 min-w-[50rem]">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-slate-600 self-end pb-2">from ↓ to →</div>
+            {FORMATS.map((t) => (
+              <div key={t} className="flex items-center gap-2 pb-2 text-xs font-bold uppercase tracking-[0.2em] text-slate-300">
+                <FormatIcon format={t} className="h-4 w-4 text-crimson-500" />
+                {FORMAT_LABELS[t]}
               </div>
             ))}
-            {FORMATS.map((from) => (
-              <React.Fragment key={from}>
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-300">
-                  <FormatIcon format={from} className="h-4 w-4 text-blue-400" />
-                  {FORMAT_LABELS[from]}
+            {FORMATS.map((f) => (
+              <React.Fragment key={f}>
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-slate-300">
+                  <FormatIcon format={f} className="h-4 w-4 text-crimson-500" />
+                  {FORMAT_LABELS[f]}
                 </div>
-                {FORMATS.map((to) =>
-                  from === to ? (
+                {FORMATS.map((t) =>
+                  f === t ? (
                     <div
-                      key={to}
-                      className="rounded-xl border border-dashed border-slate-800 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(148,163,184,0.06)_6px,rgba(148,163,184,0.06)_7px)]"
+                      key={t}
+                      className="border border-dashed border-slate-800 bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,rgba(255,31,61,0.06)_6px,rgba(255,31,61,0.06)_7px)]"
                     />
                   ) : (
                     <Link
-                      key={to}
-                      href={`/convert/${pairId(from, to)}`}
-                      className="group relative rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 min-h-[5.5rem] flex flex-col justify-between hover:bg-blue-600 hover:border-blue-400 hover:-translate-y-0.5 hover:shadow-[0_12px_40px_-8px_rgba(59,130,246,0.7)] transition-all duration-200"
+                      key={t}
+                      href={`/convert/${pairId(f, t)}`}
+                      className="group relative border border-slate-800 bg-[#0a0a0a] p-3.5 min-h-[5.5rem] flex flex-col justify-between hover:border-crimson-500 hover:bg-crimson-950 hover:shadow-[0_0_30px_-6px_#FF1F3D] transition-all duration-200"
                     >
                       <span className="text-[13px] font-semibold text-slate-200 group-hover:text-white leading-snug">
-                        {PAIR_LABELS[pairId(from, to)]}
+                        {PAIR_LABELS[pairId(f, t)]}
                       </span>
-                      <span className="flex items-center justify-between font-mono text-[10px] text-slate-500 group-hover:text-blue-100">
-                        {from.slice(0, 4)} → {to.slice(0, 4)}
+                      <span className="flex items-center justify-between font-mono text-[10px] text-slate-600 group-hover:text-crimson-300">
+                        {f.slice(0, 4)}→{t.slice(0, 4)}
                         <ArrowUpRight className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </span>
                     </Link>
@@ -188,55 +238,58 @@ export default function LandingPage() {
         </Reveal>
       </section>
 
-      {/* ---------- How it works ---------- */}
-      <section className="border-y border-slate-800/80 bg-slate-900/40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 grid md:grid-cols-3 gap-10">
+      {/* ---------- Steps ---------- */}
+      <section className="border-y border-slate-800 bg-[#070707]">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 py-20 grid md:grid-cols-3 gap-10">
           {STEPS.map((s, i) => (
             <Reveal key={s.n} delay={i * 120} className="space-y-3">
-              <div className="font-display font-extrabold text-6xl text-transparent [-webkit-text-stroke:1.5px_#3B82F6]">{s.n}</div>
-              <h3 className="font-display font-bold text-xl text-white">{s.title}</h3>
-              <p className="text-slate-400 leading-relaxed">{s.body}</p>
+              <div className="font-bold text-6xl text-transparent [-webkit-text-stroke:1.5px_#FF1F3D]">{s.n}</div>
+              <h3 className="font-bold text-xl uppercase tracking-[0.15em] text-white">{s.title}</h3>
+              <p className="font-mono text-sm text-slate-500 leading-7">{s.body}</p>
             </Reveal>
           ))}
         </div>
       </section>
 
       {/* ---------- Numbers ---------- */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-24 space-y-12">
+      <section className="max-w-7xl mx-auto px-6 sm:px-10 py-24 space-y-12">
         <Reveal>
-          <h2 className="font-display font-extrabold text-4xl sm:text-5xl text-white leading-[1.05]">
-            Numbers, <span className="text-emerald-300">not adjectives.</span>
+          <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// telemetry"}</p>
+          <h2 className="font-bold text-4xl sm:text-5xl text-white leading-[1.02]">
+            Numbers, <span className="text-crimson-500 glow-text">not adjectives.</span>
           </h2>
         </Reveal>
-        <Reveal delay={120} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-800 rounded-2xl overflow-hidden border border-slate-800">
+        <Reveal delay={120} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-800 border border-slate-800">
           {STATS.map((s) => (
-            <div key={s.label} className="bg-slate-950 p-7 space-y-2">
-              <div className="font-display font-extrabold text-5xl text-white">{s.value}</div>
-              <p className="text-sm text-slate-400 leading-relaxed">{s.label}</p>
+            <div key={s.label} className="bg-[#050505] p-7 space-y-2">
+              <div className="font-bold text-5xl text-white">{s.value}</div>
+              <p className="font-mono text-xs text-slate-500 leading-6">{s.label}</p>
             </div>
           ))}
         </Reveal>
-        <p className="font-mono text-xs text-slate-500">Every figure is measured by a script in the repository and can be re-run.</p>
+        <p className="font-mono text-xs text-slate-600">Every figure is measured by a script in the repository and can be re-run.</p>
       </section>
 
       {/* ---------- Closing CTA ---------- */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-24">
-        <div className="relative overflow-hidden rounded-[2rem] bg-blue-600 px-8 py-16 sm:px-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
-          <div className="absolute -left-20 -top-28 h-72 w-72 rounded-full bg-emerald-300/30 blur-2xl animate-aurora" aria-hidden />
-          <div className="absolute right-10 -bottom-32 h-64 w-64 rounded-full border-[28px] border-emerald-300/40" aria-hidden />
-          <h2 className="relative font-display font-extrabold text-4xl sm:text-6xl text-white leading-[1.02]">
-            Make
+      <section className="max-w-7xl mx-auto px-6 sm:px-10 pb-24">
+        <div className="relative overflow-hidden border border-crimson-500/60 bg-[radial-gradient(ellipse_at_left,rgba(255,31,61,0.25),transparent_60%)] px-8 py-16 sm:px-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
+          <div className="absolute inset-0 scanlines pointer-events-none" aria-hidden />
+          <h2 className="relative font-bold text-4xl sm:text-6xl text-white leading-[0.95]">
+            Boot the
             <br />
-            something.
+            <span className="text-crimson-500 glow-text">core.</span>
           </h2>
           <div className="relative flex flex-wrap gap-3">
             <Link
               href="/login?mode=signup"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-slate-950 text-white font-semibold hover:bg-slate-900"
+              className="cut-corner inline-flex items-center gap-2 px-7 py-4 bg-crimson-500 text-black text-[13px] font-bold uppercase tracking-[0.25em] hover:brightness-125"
             >
-              Create a free account <ArrowRight className="h-4 w-4" />
+              Create free account <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="/convert" className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/15 text-white font-semibold hover:bg-white/25">
+            <Link
+              href="/convert"
+              className="inline-flex items-center px-7 py-4 border border-slate-700 text-slate-300 text-[13px] font-bold uppercase tracking-[0.25em] hover:border-crimson-500 hover:text-white"
+            >
               Just browse
             </Link>
           </div>

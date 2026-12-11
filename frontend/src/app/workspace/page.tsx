@@ -166,7 +166,7 @@ function WorkspaceStudioContent() {
     <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-8">
       {/* Studio Header */}
       <div className="space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-mono">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-500/10 border border-crimson-500/20 text-crimson-400 text-xs font-mono">
           <Sparkles className="h-3.5 w-3.5" />
           <span>Multimodal Creation & Processing Studio</span>
         </div>
@@ -211,7 +211,7 @@ function WorkspaceStudioContent() {
           }}
           className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
             activeTab === "storyboard"
-              ? "border-blue-500 text-blue-400"
+              ? "border-crimson-500 text-crimson-400"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -227,7 +227,7 @@ function WorkspaceStudioContent() {
           }}
           className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
             activeTab === "media-extract"
-              ? "border-blue-500 text-blue-400"
+              ? "border-crimson-500 text-crimson-400"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -250,7 +250,7 @@ function WorkspaceStudioContent() {
           {/* Form */}
           <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-5">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-blue-400" />
+              <Sparkles className="h-4 w-4 text-crimson-400" />
               <span>Input Concept & Directorial Brief</span>
             </h3>
 
@@ -263,7 +263,7 @@ function WorkspaceStudioContent() {
                 value={concept}
                 onChange={(e) => setConcept(e.target.value)}
                 placeholder="Describe your creative concept, subjects, environment, and story beats..."
-                className="w-full p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                className="w-full p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500 transition-colors"
               />
               <p className="text-[11px] text-slate-500">
                 Minimum 3 descriptive words. The engine analyzes theme, tone, and pacing to construct distinct acts.
@@ -276,7 +276,7 @@ function WorkspaceStudioContent() {
                 <select
                   value={style}
                   onChange={(e) => setStyle(e.target.value)}
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-crimson-500"
                 >
                   <option value="Cinematic Sci-Fi">Cinematic Sci-Fi</option>
                   <option value="Documentary Realism">Documentary Realism</option>
@@ -296,7 +296,7 @@ function WorkspaceStudioContent() {
                   step={5}
                   value={duration}
                   onChange={(e) => setDuration(Number(e.target.value))}
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-crimson-500"
                 />
               </div>
             </div>
@@ -304,7 +304,7 @@ function WorkspaceStudioContent() {
             <button
               onClick={handleGenerateStoryboard}
               disabled={Boolean(isSubmitting || activeJob?.status === "running")}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 transition-all"
+              className="w-full py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-crimson-500/20 transition-all"
             >
               {isSubmitting ? (
                 <>
@@ -345,7 +345,7 @@ function WorkspaceStudioContent() {
               </div>
             ) : activeJob.status === "running" || activeJob.status === "queued" ? (
               <div className="py-16 text-center space-y-3">
-                <Loader2 className="h-8 w-8 text-blue-400 animate-spin mx-auto" />
+                <Loader2 className="h-8 w-8 text-crimson-400 animate-spin mx-auto" />
                 <p className="text-sm font-medium text-slate-300">Directorial engine synthesizing scene structure...</p>
                 <p className="text-xs text-slate-500 font-mono">Job ID: {activeJob.id}</p>
               </div>
@@ -364,7 +364,7 @@ function WorkspaceStudioContent() {
                     <a
                       href={ApiClient.getDownloadUrl(activeJob.outputs[0].asset)}
                       download
-                      className="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-crimson-500 hover:bg-crimson-600 text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Download JSON</span>
@@ -380,7 +380,7 @@ function WorkspaceStudioContent() {
                       className="p-4 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-2.5 text-xs"
                     >
                       <div className="flex items-center justify-between border-b border-slate-800/60 pb-2">
-                        <span className="font-bold text-blue-400 text-sm">{scene.title}</span>
+                        <span className="font-bold text-crimson-400 text-sm">{scene.title}</span>
                         <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
                           {scene.duration_seconds}s
                         </span>
@@ -396,7 +396,7 @@ function WorkspaceStudioContent() {
 
                       <div className="space-y-1">
                         <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
-                          <Camera className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+                          <Camera className="h-3.5 w-3.5 text-crimson-400 shrink-0" />
                           <span>Visual Action & Composition:</span>
                         </p>
                         <p className="text-slate-300 pl-5">{scene.visual_action}</p>
@@ -434,7 +434,7 @@ function WorkspaceStudioContent() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
           <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-5">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <FileVideo className="h-4 w-4 text-blue-400" />
+              <FileVideo className="h-4 w-4 text-crimson-400" />
               <span>Upload Video for FFmpeg Audio Extraction</span>
             </h3>
 
@@ -447,7 +447,7 @@ function WorkspaceStudioContent() {
                 className="hidden"
               />
               <label htmlFor="file-upload" className="cursor-pointer space-y-3 block">
-                <Upload className="h-8 w-8 text-blue-400 mx-auto" />
+                <Upload className="h-8 w-8 text-crimson-400 mx-auto" />
                 <div className="space-y-1">
                   <p className="text-sm font-medium text-slate-200">
                     {uploading
@@ -481,7 +481,7 @@ function WorkspaceStudioContent() {
             <button
               onClick={handleExtractAudio}
               disabled={Boolean(!uploadedAsset || uploading || isSubmitting || activeJob?.status === "running")}
-              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 transition-all"
+              className="w-full py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-crimson-500/20 transition-all"
             >
               {isSubmitting ? (
                 <>
@@ -556,7 +556,7 @@ function WorkspaceStudioContent() {
                       <a
                         href={ApiClient.getDownloadUrl(activeJob.outputs[0].asset)}
                         download
-                        className="px-4 py-2 rounded-xl bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
+                        className="px-4 py-2 rounded-xl bg-crimson-500 hover:bg-crimson-600 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
                       >
                         <Download className="h-4 w-4" />
                         <span>Download MP3</span>

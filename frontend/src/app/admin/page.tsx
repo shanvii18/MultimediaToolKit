@@ -54,7 +54,7 @@ export default function AdminPage() {
   return (
     <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-6">
       <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-        <ShieldCheck className="h-6 w-6 text-blue-400" /> Admin
+        <ShieldCheck className="h-6 w-6 text-crimson-400" /> Admin
       </h1>
 
       {error && (
@@ -101,7 +101,7 @@ export default function AdminPage() {
                       <span
                         className={`text-xs px-2 py-0.5 rounded-md border ${
                           u.role === "admin"
-                            ? "border-blue-500/40 text-blue-300 bg-blue-500/10"
+                            ? "border-crimson-500/40 text-crimson-300 bg-crimson-500/10"
                             : "border-slate-700 text-slate-300"
                         }`}
                       >

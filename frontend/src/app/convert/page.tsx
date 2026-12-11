@@ -53,7 +53,7 @@ export default function ConvertCatalogPage() {
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold text-white flex items-center gap-3">
-          <Shuffle className="h-6 w-6 text-blue-400" />
+          <Shuffle className="h-6 w-6 text-crimson-400" />
           <span>Convert Media</span>
         </h1>
         <p className="text-sm text-slate-400 max-w-3xl">
@@ -92,7 +92,7 @@ export default function ConvertCatalogPage() {
         FORMATS.map((source) => (
           <section key={source} className="space-y-3">
             <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-              <FormatIcon format={source} className="h-4 w-4 text-blue-400" />
+              <FormatIcon format={source} className="h-4 w-4 text-crimson-400" />
               <span>From {FORMAT_LABELS[source]}</span>
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -102,7 +102,7 @@ export default function ConvertCatalogPage() {
                   <div
                     className={`h-full p-5 rounded-2xl border space-y-3 transition-all ${
                       runnable
-                        ? "bg-slate-900/60 border-slate-800 hover:border-blue-500/50 hover:bg-slate-900"
+                        ? "bg-slate-900/60 border-slate-800 hover:border-crimson-500/50 hover:bg-slate-900"
                         : "bg-slate-900/30 border-slate-800/60 opacity-70"
                     }`}
                   >
@@ -110,7 +110,7 @@ export default function ConvertCatalogPage() {
                       <div className="flex items-center gap-2 text-white font-semibold text-sm">
                         <FormatIcon format={c.source} className="h-4 w-4 text-slate-400" />
                         <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                        <FormatIcon format={c.target} className="h-4 w-4 text-blue-400" />
+                        <FormatIcon format={c.target} className="h-4 w-4 text-crimson-400" />
                         <span>{c.title}</span>
                       </div>
                     </div>

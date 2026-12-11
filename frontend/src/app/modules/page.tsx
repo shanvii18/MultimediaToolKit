@@ -32,7 +32,7 @@ export default function ModulesDirectoryPage() {
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8">
       {/* Header */}
       <div className="space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-mono">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-500/10 border border-crimson-500/20 text-crimson-400 text-xs font-mono">
           <span>Complete Platform Roadmap</span>
         </div>
         <h1 className="text-3xl font-extrabold text-white tracking-tight">The 20 Modules Directory</h1>
@@ -50,7 +50,7 @@ export default function ModulesDirectoryPage() {
             placeholder="Search by module name, id, or feature..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+            className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500 transition-colors"
           />
         </div>
 
@@ -62,7 +62,7 @@ export default function ModulesDirectoryPage() {
               onClick={() => setSelectedGroup(grp)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                 selectedGroup === grp
-                  ? "bg-blue-500 text-white shadow-md shadow-blue-500/20"
+                  ? "bg-crimson-500 text-white shadow-md shadow-crimson-500/20"
                   : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
               }`}
             >
@@ -81,13 +81,13 @@ export default function ModulesDirectoryPage() {
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-blue-400">MODULE #{mod.id}</span>
+                <span className="font-mono text-xs font-bold text-crimson-400">MODULE #{mod.id}</span>
                 <span
                   className={`text-[10px] font-mono px-2 py-0.5 rounded-md ${
                     mod.status === "operational"
                       ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                       : mod.status === "integrated"
-                      ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                      ? "bg-crimson-500/10 text-crimson-400 border border-crimson-500/20"
                       : "bg-slate-800 text-slate-400 border border-slate-700"
                   }`}
                 >
@@ -95,7 +95,7 @@ export default function ModulesDirectoryPage() {
                 </span>
               </div>
 
-              <h3 className="text-base font-bold text-white group-hover:text-blue-400 transition-colors">
+              <h3 className="text-base font-bold text-white group-hover:text-crimson-400 transition-colors">
                 {mod.name}
               </h3>
 
@@ -106,7 +106,7 @@ export default function ModulesDirectoryPage() {
               <span className="text-[11px] text-slate-500 font-medium">{mod.group}</span>
               <Link
                 href={getModuleRoute(mod)}
-                className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 font-medium"
+                className="inline-flex items-center gap-1 text-crimson-400 hover:text-crimson-300 font-medium"
               >
                 <span>
                   {mod.status === "operational"

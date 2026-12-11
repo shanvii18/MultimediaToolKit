@@ -1,23 +1,18 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Sans, Syne } from "next/font/google";
+import { Chakra_Petch, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/shell/AppShell";
 
-const bodyFont = Instrument_Sans({
+// One angular face for UI text and headings, a monospace for data and labels (D57).
+const uiFont = Chakra_Petch({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
-const displayFont = Syne({
+const monoFont = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-display",
-  display: "swap",
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "700"],
   variable: "--font-mono",
   display: "swap",
 });
@@ -37,7 +32,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark ${bodyFont.variable} ${displayFont.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${uiFont.variable} ${monoFont.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

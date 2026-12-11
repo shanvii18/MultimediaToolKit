@@ -30,8 +30,8 @@ export function FormatIcon({ format, className }: { format: MediaFormat; classNa
 export function StatusBadge({ status, reason }: { status: ConversionStatus; reason?: string | null }) {
   const styles: Record<ConversionStatus, string> = {
     available: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-    temporarily_unavailable: "bg-blue-500/10 text-blue-300 border-blue-500/30",
-    needs_config: "bg-sky-500/10 text-sky-300 border-sky-500/30",
+    temporarily_unavailable: "bg-crimson-500/10 text-crimson-300 border-crimson-500/30",
+    needs_config: "bg-crimson-500/10 text-crimson-300 border-crimson-500/30",
     unavailable: "bg-amber-500/10 text-amber-300 border-amber-500/30",
     coming_soon: "bg-slate-700/30 text-slate-400 border-slate-700",
   };
@@ -60,8 +60,8 @@ export function formatBytes(bytes: number): string {
 
 export function KindBadge({ kind }: { kind: ModeKind }) {
   const map: Record<ModeKind, [string, string, string]> = {
-    ai_provider: ["AI provider", "border-violet-500/40 bg-violet-500/10 text-violet-300", "Runs on a hosted AI model"],
-    ai_local: ["AI model · server", "border-indigo-500/40 bg-indigo-500/10 text-indigo-300", "Neural model running on the server CPU"],
+    ai_provider: ["AI provider", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Runs on a hosted AI model"],
+    ai_local: ["AI model · server", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Neural model running on the server CPU"],
     cpu: ["CPU", "border-slate-700 text-slate-400", "Deterministic processing (no generative AI)"],
   };
   const [label, cls, title] = map[kind] || map.cpu;
