@@ -80,6 +80,15 @@ class Settings(BaseSettings):
     SMTP_STARTTLS: bool = True
     SMTP_FROM: str = "MultimediaToolKit <no-reply@localhost>"
 
+    # ---- Keep-alive (free hosting sleeps after 15 idle minutes; see app/core/keepalive.py, D58) ----
+    # Ping this public base URL's /health from inside the app. Empty = use RENDER_EXTERNAL_URL (set by
+    # Render itself); both empty (local dev, tests, Docker) = off.
+    KEEPALIVE_URL: str = ""
+    KEEPALIVE_INTERVAL_SECONDS: int = 600
+    # UTC hours "START-END" when pings are sent (END exclusive). 2-19 = 07:30-00:30 IST: about 17 h a day,
+    # roughly 530 h a month, inside Render's 750 free instance-hours. Empty = all day.
+    KEEPALIVE_HOURS_UTC: str = "2-19"
+
     # ---- Job processing ----
     # Run the job worker loop inside the API process (single-service deployments such as Render Free).
     EMBEDDED_WORKER: bool = True

@@ -123,6 +123,19 @@ more than 5 minutes. Profiling with cProfile and `ffmpeg -benchmark` led to one 
 (~7x faster) and a cheaper visualiser filter graph (~2x less CPU) (D54). Lesson: mocks prove your code, not the
 service you call, so a scheduled live check of each mode is worth having.
 
+### 14c. Users said "the site takes ages to load at the start". How did you fix it?
+**Situation:** pages took 25-60 s on a first visit. **Diagnosis:** two causes, found by measuring instead of
+guessing. (1) Render Free sleeps after 15 idle minutes, and the keep-warm cron I had written was silently
+failing: the GitHub API showed only 2-4 of ~100 scheduled runs a day actually ran, because GitHub drops scheduled
+jobs under load. (2) The convert pages waited for the API to send a catalogue that only changes on deploy, so a
+sleeping server blocked the whole page. **Fix:** a keep-alive thread inside the app pings its own public URL
+every 10 minutes during the hours people use it (so once anything wakes it, it stays warm all day, within the
+750 free instance-hours), and the pages render instantly from a catalogue snapshot bundled with the frontend
+(stale-while-revalidate: last live copy in localStorage, else the snapshot, then the live status), with a CI test
+that fails if the snapshot drifts from the backend registry. **Result:** with the API completely down, both
+pages show content in about 0.6 s instead of a ~50 s spinner. **Lesson:** "I added a cron" is not the same as
+"the cron runs": check the evidence. And separate data that is static per deploy from data that is truly live.
+
 ### 15. What would you do next with more time or money?
 Scale workers on queue depth (KEDA) rather than CPU. Upload directly to S3 with presigned POSTs so large videos
 bypass the API. Push job progress over SSE instead of polling. Move rate-limit counters to Redis so limits hold

@@ -1,3 +1,4 @@
+import conversionsSnapshot from "@/data/conversions.snapshot.json";
 import { Project, Asset, Job, Conversion } from "@/types";
 
 /**
@@ -7,6 +8,26 @@ import { Project, Asset, Job, Conversion } from "@/types";
 export const API_BASE = "";
 /** Large uploads and downloads go straight to the API when its public URL is known (no proxy hop/limits). */
 export const DIRECT_API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+
+// The conversion catalogue (formats, modes, parameters) changes only when the backend is redeployed, so
+// pages render from a copy instead of waiting for a possibly sleeping server (D58), then refresh the live
+// engine status in the background. Regenerate with: npm run snapshot:conversions
+const CATALOG_KEY = "mtk:conversions:v1";
+export const SNAPSHOT_CONVERSIONS = conversionsSnapshot as unknown as Conversion[];
+
+/** Best catalogue available without the network: the last live copy in this browser, else the snapshot. */
+export function cachedConversions(): Conversion[] {
+  try {
+    const saved = window.localStorage.getItem(CATALOG_KEY);
+    if (saved) {
+      const list = JSON.parse(saved) as Conversion[];
+      if (Array.isArray(list) && list.length) return list;
+    }
+  } catch {
+    // unreadable copy: fall back to the snapshot
+  }
+  return SNAPSHOT_CONVERSIONS;
+}
 
 export interface Me {
   id: string;
@@ -463,8 +484,15 @@ export class ApiClient {
   }
 
   // Conversions catalogue (20 directed conversions with live engine availability)
+  /** Live catalogue from the API; also remembered in this browser so the next visit renders at once. */
   static async listConversions(): Promise<Conversion[]> {
-    return this.request<Conversion[]>("/api/v1/conversions");
+    const list = await this.request<Conversion[]>("/api/v1/conversions");
+    try {
+      window.localStorage.setItem(CATALOG_KEY, JSON.stringify(list));
+    } catch {
+      // storage full or disabled: the build-time snapshot still covers the next visit
+    }
+    return list;
   }
 
   // Jobs
