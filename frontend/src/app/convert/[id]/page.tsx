@@ -13,7 +13,7 @@ import {
   Play,
   Upload,
 } from "lucide-react";
-import { ApiClient, describeError } from "@/services/apiClient";
+import { ApiClient, cachedConversions, describeError } from "@/services/apiClient";
 import { Asset, Conversion, ConversionParam, Job } from "@/types";
 import { FormatIcon, StatusBadge, formatBytes, KindBadge } from "@/components/convert/ConvertUi";
 
@@ -31,6 +31,23 @@ function initialValues(conversion: Conversion): Record<string, any> {
     values[p.name] = p.default ?? (p.type === "boolean" ? false : "");
   });
   return values;
+}
+
+const runnable = (status: string) => status === "available" || status === "temporarily_unavailable";
+
+/**
+ * Fast on-server modes first (and selected by default): they finish in seconds and never depend on an AI
+ * provider's quota. Hosted-AI modes follow, except for Text -> Image, where an AI picture is what people
+ * come for. Modes that cannot run right now go last.
+ */
+function sortModes(found: Conversion): Conversion {
+  const aiFirst = found.id === "text_to_image";
+  const kindRank = (kind: string) =>
+    kind === "ai_provider" ? (aiFirst ? 0 : 2) : kind === "ai_local" ? 1 : aiFirst ? 2 : 0;
+  const rank = (m: Conversion["modes"][number]) =>
+    (m.status === "available" ? 0 : runnable(m.status) ? 5 : m.status === "coming_soon" ? 20 : 10) +
+    kindRank(m.kind);
+  return { ...found, modes: [...found.modes].sort((x, y) => rank(x) - rank(y)) };
 }
 
 export default function ConversionWorkspacePage() {
@@ -51,33 +68,37 @@ export default function ConversionWorkspacePage() {
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Load the conversion spec from the backend registry
+  // Show the form at once from the saved catalogue (no wait on a sleeping server), then swap in the live
+  // engine status. The user's chosen mode and typed values survive the swap.
   useEffect(() => {
     if (!conversionId) return;
+    let cancelled = false;
+    const apply = (all: Conversion[], isLive: boolean) => {
+      if (cancelled) return;
+      const found = all.find((c) => c.id === conversionId);
+      if (!found) {
+        if (isLive) setLoadError(`Unknown conversion "${conversionId}".`);
+        return;
+      }
+      const sorted = sortModes(found);
+      setConversion(sorted);
+      setLoadError(null);
+      setValues((current) => ({ ...initialValues(sorted), ...current }));
+      setModeId((current) => {
+        const still = sorted.modes.find((m) => m.id === current);
+        if (still && (!isLive || runnable(still.status))) return current;
+        return (sorted.modes.find((m) => runnable(m.status)) || sorted.modes[0])?.id || "";
+      });
+    };
+    apply(cachedConversions(), false);
     ApiClient.listConversions()
-      .then((all) => {
-        const found = all.find((c) => c.id === conversionId);
-        if (!found) {
-          setLoadError(`Unknown conversion "${conversionId}".`);
-          return;
-        }
-        // Fast on-server modes first (and selected by default): they finish in seconds and never depend on
-        // an AI provider's quota. Hosted-AI modes follow, except for Text -> Image, where an AI picture is
-        // what people come for. Modes that cannot run right now go last.
-        const runnable = (s: string) => s === "available" || s === "temporarily_unavailable";
-        const aiFirst = found.id === "text_to_image";
-        const kindRank = (kind: string) =>
-          kind === "ai_provider" ? (aiFirst ? 0 : 2) : kind === "ai_local" ? 1 : aiFirst ? 2 : 0;
-        const rank = (m: (typeof found.modes)[number]) =>
-          (m.status === "available" ? 0 : runnable(m.status) ? 5 : m.status === "coming_soon" ? 20 : 10) +
-          kindRank(m.kind);
-        found.modes = [...found.modes].sort((x, y) => rank(x) - rank(y));
-        setConversion(found);
-        setValues(initialValues(found));
-        const firstRunnable = found.modes.find((m) => runnable(m.status)) || found.modes[0];
-        setModeId(firstRunnable?.id || "");
-      })
-      .catch((e) => setLoadError(describeError(e)));
+      .then((all) => apply(all, true))
+      .catch((e) => {
+        if (!cancelled) setLoadError((current) => current ?? describeError(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [conversionId]);
 
   // Local preview (video scrubbing for frame picking, image preview)
@@ -167,7 +188,7 @@ export default function ConversionWorkspacePage() {
     }
   };
 
-  if (loadError) {
+  if (loadError && !conversion) {
     return (
       <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-4">
         <Link href="/convert" className="text-xs text-slate-400 hover:text-white inline-flex items-center gap-1">

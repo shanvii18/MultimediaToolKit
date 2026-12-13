@@ -3,14 +3,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, AlertCircle, Loader2, RefreshCw, Shuffle } from "lucide-react";
-import { ApiClient, BackendStatus, describeError } from "@/services/apiClient";
+import { ApiClient, BackendStatus, cachedConversions, describeError, SNAPSHOT_CONVERSIONS } from "@/services/apiClient";
 import { Conversion, MediaFormat } from "@/types";
 import { FormatIcon, FORMAT_LABELS, StatusBadge } from "@/components/convert/ConvertUi";
 
 const FORMATS: MediaFormat[] = ["text", "image", "audio", "video", "animation"];
 
 export default function ConvertCatalogPage() {
-  const [conversions, setConversions] = useState<Conversion[] | null>(null);
+  // Render at once from the saved catalogue; the live engine status replaces it when the API answers.
+  const [conversions, setConversions] = useState<Conversion[]>(SNAPSHOT_CONVERSIONS);
+  const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
 
@@ -19,20 +21,22 @@ export default function ConvertCatalogPage() {
     ApiClient.listConversions()
       .then((list) => {
         setConversions(list);
+        setLive(true);
         setError(null);
       })
       .catch((e) => setError(describeError(e)));
   }, []);
 
   useEffect(() => {
+    setConversions(cachedConversions());
     load();
     // Requests are retried automatically while the server wakes up; reload as soon as it is back.
     const onStatus = (e: Event) => {
       const status = (e as CustomEvent<BackendStatus>).detail;
       setWaking(status === "waking");
-      if (status === "online") setConversions((current) => {
-        if (!current) load();
-        return current;
+      if (status === "online") setLive((isLive) => {
+        if (!isLive) load();
+        return isLive;
       });
     };
     window.addEventListener("mtk:backend-status", onStatus);
@@ -41,13 +45,13 @@ export default function ConvertCatalogPage() {
 
   const bySource = useMemo(() => {
     const map: Record<string, Conversion[]> = {};
-    (conversions || []).forEach((c) => {
+    conversions.forEach((c) => {
       (map[c.source] = map[c.source] || []).push(c);
     });
     return map;
   }, [conversions]);
 
-  const availableCount = (conversions || []).filter((c) => c.status === "available").length;
+  const availableCount = conversions.filter((c) => c.status === "available").length;
 
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8">
@@ -61,11 +65,18 @@ export default function ConvertCatalogPage() {
           conversions marked <span className="text-emerald-400 font-medium">Available</span> run real engines.
           Everything else is honestly marked <span className="text-slate-300 font-medium">Coming soon</span>.
         </p>
-        {conversions && (
-          <p className="text-xs text-slate-500 font-mono">
-            {availableCount} of {conversions.length} conversions available on this server
-          </p>
-        )}
+        <p className="text-xs text-slate-500 font-mono flex items-center gap-2">
+          {live ? (
+            <>{availableCount} of {conversions.length} conversions available on this server</>
+          ) : (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {waking
+                ? "Waking up the processing server (free hosting sleeps when idle). You can browse meanwhile."
+                : "Checking live engine status…"}
+            </>
+          )}
+        </p>
       </div>
 
       {error && (
@@ -81,15 +92,7 @@ export default function ConvertCatalogPage() {
         </div>
       )}
 
-      {!conversions && !error && (
-        <div className="flex items-center gap-2 text-slate-400 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" />{" "}
-          {waking ? "Waking up the processing server (free hosting sleeps when idle, about a minute)…" : "Loading conversions…"}
-        </div>
-      )}
-
-      {conversions &&
-        FORMATS.map((source) => (
+      {FORMATS.map((source) => (
           <section key={source} className="space-y-3">
             <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
               <FormatIcon format={source} className="h-4 w-4 text-crimson-400" />

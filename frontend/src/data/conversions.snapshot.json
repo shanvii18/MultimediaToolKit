@@ -1,0 +1,3532 @@
+[
+ {
+  "id": "text_to_audio",
+  "source": "text",
+  "target": "audio",
+  "title": "Text â†’ Audio",
+  "description": "Turn text into natural speech with a local, offline voice model.",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file_or_text",
+  "accepted_extensions": [
+   ".txt"
+  ],
+  "modes": [
+   {
+    "id": "speak",
+    "label": "Speak text",
+    "description": "Kokoro-82M text-to-speech (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "kokoro",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "text",
+    "label": "Text",
+    "type": "textarea",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 5000,
+    "help": "Up to 5000 characters, or upload a .txt file instead.",
+    "modes": null
+   },
+   {
+    "name": "voice",
+    "label": "Voice",
+    "type": "select",
+    "default": "af_heart",
+    "choices": [
+     {
+      "value": "af_heart",
+      "label": "Heart: US English, female"
+     },
+     {
+      "value": "af_bella",
+      "label": "Bella: US English, female"
+     },
+     {
+      "value": "af_sarah",
+      "label": "Sarah: US English, female"
+     },
+     {
+      "value": "am_michael",
+      "label": "Michael: US English, male"
+     },
+     {
+      "value": "am_adam",
+      "label": "Adam: US English, male"
+     },
+     {
+      "value": "bf_emma",
+      "label": "Emma: British English, female"
+     },
+     {
+      "value": "bf_isabella",
+      "label": "Isabella: British English, female"
+     },
+     {
+      "value": "bm_george",
+      "label": "George: British English, male"
+     },
+     {
+      "value": "bm_daniel",
+      "label": "Daniel: British English, male"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "speed",
+    "label": "Speaking speed",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.5,
+    "max": 2.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "audio_format",
+    "label": "Audio format",
+    "type": "select",
+    "default": "mp3",
+    "choices": [
+     {
+      "value": "mp3",
+      "label": "MP3"
+     },
+     {
+      "value": "wav",
+      "label": "WAV (lossless)"
+     },
+     {
+      "value": "m4a",
+      "label": "M4A (AAC)"
+     },
+     {
+      "value": "ogg",
+      "label": "OGG (Vorbis)"
+     },
+     {
+      "value": "flac",
+      "label": "FLAC (lossless)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "audio_to_text",
+  "source": "audio",
+  "target": "text",
+  "title": "Audio â†’ Text",
+  "description": "Transcribe speech to text with timestamps (TXT, SRT, VTT, JSON).",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp3",
+   ".wav",
+   ".aac",
+   ".flac",
+   ".ogg",
+   ".m4a",
+   ".wma"
+  ],
+  "modes": [
+   {
+    "id": "transcribe",
+    "label": "Transcribe",
+    "description": "Whisper speech recognition (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "whisper",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "model",
+    "label": "Speech model",
+    "type": "select",
+    "default": "tiny",
+    "choices": [
+     {
+      "value": "tiny",
+      "label": "Tiny: fastest, lowest accuracy (~75 MB)"
+     },
+     {
+      "value": "base",
+      "label": "Base: balanced (~145 MB)"
+     },
+     {
+      "value": "small",
+      "label": "Small: more accurate, ~3x slower (~480 MB)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Larger models are more accurate but slower on CPU.",
+    "modes": null
+   },
+   {
+    "name": "language",
+    "label": "Spoken language",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Detect automatically"
+     },
+     {
+      "value": "en",
+      "label": "English"
+     },
+     {
+      "value": "hi",
+      "label": "Hindi"
+     },
+     {
+      "value": "es",
+      "label": "Spanish"
+     },
+     {
+      "value": "fr",
+      "label": "French"
+     },
+     {
+      "value": "de",
+      "label": "German"
+     },
+     {
+      "value": "it",
+      "label": "Italian"
+     },
+     {
+      "value": "pt",
+      "label": "Portuguese"
+     },
+     {
+      "value": "ru",
+      "label": "Russian"
+     },
+     {
+      "value": "ja",
+      "label": "Japanese"
+     },
+     {
+      "value": "ko",
+      "label": "Korean"
+     },
+     {
+      "value": "zh",
+      "label": "Chinese"
+     },
+     {
+      "value": "ar",
+      "label": "Arabic"
+     },
+     {
+      "value": "bn",
+      "label": "Bengali"
+     },
+     {
+      "value": "ta",
+      "label": "Tamil"
+     },
+     {
+      "value": "te",
+      "label": "Telugu"
+     },
+     {
+      "value": "mr",
+      "label": "Marathi"
+     },
+     {
+      "value": "ur",
+      "label": "Urdu"
+     },
+     {
+      "value": "tr",
+      "label": "Turkish"
+     },
+     {
+      "value": "nl",
+      "label": "Dutch"
+     },
+     {
+      "value": "pl",
+      "label": "Polish"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "video_to_text",
+  "source": "video",
+  "target": "text",
+  "title": "Video â†’ Text",
+  "description": "Transcribe the speech in a video (TXT, SRT, VTT, JSON).",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp4",
+   ".mov",
+   ".avi",
+   ".mkv",
+   ".webm",
+   ".flv",
+   ".wmv",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "transcribe",
+    "label": "Transcribe speech",
+    "description": "FFmpeg audio extraction + Whisper.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "whisper",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "model",
+    "label": "Speech model",
+    "type": "select",
+    "default": "tiny",
+    "choices": [
+     {
+      "value": "tiny",
+      "label": "Tiny: fastest, lowest accuracy (~75 MB)"
+     },
+     {
+      "value": "base",
+      "label": "Base: balanced (~145 MB)"
+     },
+     {
+      "value": "small",
+      "label": "Small: more accurate, ~3x slower (~480 MB)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Larger models are more accurate but slower on CPU.",
+    "modes": null
+   },
+   {
+    "name": "language",
+    "label": "Spoken language",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Detect automatically"
+     },
+     {
+      "value": "en",
+      "label": "English"
+     },
+     {
+      "value": "hi",
+      "label": "Hindi"
+     },
+     {
+      "value": "es",
+      "label": "Spanish"
+     },
+     {
+      "value": "fr",
+      "label": "French"
+     },
+     {
+      "value": "de",
+      "label": "German"
+     },
+     {
+      "value": "it",
+      "label": "Italian"
+     },
+     {
+      "value": "pt",
+      "label": "Portuguese"
+     },
+     {
+      "value": "ru",
+      "label": "Russian"
+     },
+     {
+      "value": "ja",
+      "label": "Japanese"
+     },
+     {
+      "value": "ko",
+      "label": "Korean"
+     },
+     {
+      "value": "zh",
+      "label": "Chinese"
+     },
+     {
+      "value": "ar",
+      "label": "Arabic"
+     },
+     {
+      "value": "bn",
+      "label": "Bengali"
+     },
+     {
+      "value": "ta",
+      "label": "Tamil"
+     },
+     {
+      "value": "te",
+      "label": "Telugu"
+     },
+     {
+      "value": "mr",
+      "label": "Marathi"
+     },
+     {
+      "value": "ur",
+      "label": "Urdu"
+     },
+     {
+      "value": "tr",
+      "label": "Turkish"
+     },
+     {
+      "value": "nl",
+      "label": "Dutch"
+     },
+     {
+      "value": "pl",
+      "label": "Polish"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "video_to_audio",
+  "source": "video",
+  "target": "audio",
+  "title": "Video â†’ Audio",
+  "description": "Extract the soundtrack of a video as MP3, WAV, M4A, OGG or FLAC.",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp4",
+   ".mov",
+   ".avi",
+   ".mkv",
+   ".webm",
+   ".flv",
+   ".wmv",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "extract",
+    "label": "Extract audio",
+    "description": "FFmpeg re-encodes the first audio track.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg"
+    ],
+    "kind": "cpu"
+   }
+  ],
+  "params": [
+   {
+    "name": "audio_format",
+    "label": "Audio format",
+    "type": "select",
+    "default": "mp3",
+    "choices": [
+     {
+      "value": "mp3",
+      "label": "MP3"
+     },
+     {
+      "value": "wav",
+      "label": "WAV (lossless)"
+     },
+     {
+      "value": "m4a",
+      "label": "M4A (AAC)"
+     },
+     {
+      "value": "ogg",
+      "label": "OGG (Vorbis)"
+     },
+     {
+      "value": "flac",
+      "label": "FLAC (lossless)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "animation_to_text",
+  "source": "animation",
+  "target": "text",
+  "title": "Animation â†’ Text",
+  "description": "Read on-screen text and transcribe any speech in a GIF, WebP or short clip.",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".gif",
+   ".webp",
+   ".mp4",
+   ".webm",
+   ".mov",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "extract",
+    "label": "Text & speech",
+    "description": "Frame OCR (Tesseract) + speech recognition (Whisper). Visual description of silent animations is coming soon.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "describe",
+    "label": "Describe visuals (AI)",
+    "description": "AI describes 3 key frames.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "ocr_language",
+    "label": "Text language",
+    "type": "select",
+    "default": "eng",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Must be installed in Tesseract on the server.",
+    "modes": [
+     "extract"
+    ]
+   },
+   {
+    "name": "model",
+    "label": "Speech model",
+    "type": "select",
+    "default": "tiny",
+    "choices": [
+     {
+      "value": "tiny",
+      "label": "Tiny: fastest, lowest accuracy (~75 MB)"
+     },
+     {
+      "value": "base",
+      "label": "Base: balanced (~145 MB)"
+     },
+     {
+      "value": "small",
+      "label": "Small: more accurate, ~3x slower (~480 MB)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Larger models are more accurate but slower on CPU.",
+    "modes": [
+     "extract"
+    ]
+   },
+   {
+    "name": "language",
+    "label": "Spoken language",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Detect automatically"
+     },
+     {
+      "value": "en",
+      "label": "English"
+     },
+     {
+      "value": "hi",
+      "label": "Hindi"
+     },
+     {
+      "value": "es",
+      "label": "Spanish"
+     },
+     {
+      "value": "fr",
+      "label": "French"
+     },
+     {
+      "value": "de",
+      "label": "German"
+     },
+     {
+      "value": "it",
+      "label": "Italian"
+     },
+     {
+      "value": "pt",
+      "label": "Portuguese"
+     },
+     {
+      "value": "ru",
+      "label": "Russian"
+     },
+     {
+      "value": "ja",
+      "label": "Japanese"
+     },
+     {
+      "value": "ko",
+      "label": "Korean"
+     },
+     {
+      "value": "zh",
+      "label": "Chinese"
+     },
+     {
+      "value": "ar",
+      "label": "Arabic"
+     },
+     {
+      "value": "bn",
+      "label": "Bengali"
+     },
+     {
+      "value": "ta",
+      "label": "Tamil"
+     },
+     {
+      "value": "te",
+      "label": "Telugu"
+     },
+     {
+      "value": "mr",
+      "label": "Marathi"
+     },
+     {
+      "value": "ur",
+      "label": "Urdu"
+     },
+     {
+      "value": "tr",
+      "label": "Turkish"
+     },
+     {
+      "value": "nl",
+      "label": "Dutch"
+     },
+     {
+      "value": "pl",
+      "label": "Polish"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "extract"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "animation_to_audio",
+  "source": "animation",
+  "target": "audio",
+  "title": "Animation â†’ Audio",
+  "description": "Extract a clip's soundtrack, or read its on-screen text aloud.",
+  "category": "normal",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".gif",
+   ".webp",
+   ".mp4",
+   ".webm",
+   ".mov",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "soundtrack",
+    "label": "Extract soundtrack",
+    "description": "For clips with audio (MP4/WebM/MOV).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "read_text",
+    "label": "Read on-screen text aloud",
+    "description": "Frame OCR â†’ local TTS.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow",
+     "tesseract",
+     "kokoro"
+    ],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "narrate",
+    "label": "Narrate visuals (AI)",
+    "description": "AI frame descriptions spoken by Kokoro.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "ffmpeg",
+     "pillow",
+     "kokoro"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "ocr_language",
+    "label": "Text language",
+    "type": "select",
+    "default": "eng",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Must be installed in Tesseract on the server.",
+    "modes": [
+     "read_text"
+    ]
+   },
+   {
+    "name": "voice",
+    "label": "Voice",
+    "type": "select",
+    "default": "af_heart",
+    "choices": [
+     {
+      "value": "af_heart",
+      "label": "Heart: US English, female"
+     },
+     {
+      "value": "af_bella",
+      "label": "Bella: US English, female"
+     },
+     {
+      "value": "af_sarah",
+      "label": "Sarah: US English, female"
+     },
+     {
+      "value": "am_michael",
+      "label": "Michael: US English, male"
+     },
+     {
+      "value": "am_adam",
+      "label": "Adam: US English, male"
+     },
+     {
+      "value": "bf_emma",
+      "label": "Emma: British English, female"
+     },
+     {
+      "value": "bf_isabella",
+      "label": "Isabella: British English, female"
+     },
+     {
+      "value": "bm_george",
+      "label": "George: British English, male"
+     },
+     {
+      "value": "bm_daniel",
+      "label": "Daniel: British English, male"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_text",
+     "narrate"
+    ]
+   },
+   {
+    "name": "speed",
+    "label": "Speaking speed",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.5,
+    "max": 2.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_text",
+     "narrate"
+    ]
+   },
+   {
+    "name": "audio_format",
+    "label": "Audio format",
+    "type": "select",
+    "default": "mp3",
+    "choices": [
+     {
+      "value": "mp3",
+      "label": "MP3"
+     },
+     {
+      "value": "wav",
+      "label": "WAV (lossless)"
+     },
+     {
+      "value": "m4a",
+      "label": "M4A (AAC)"
+     },
+     {
+      "value": "ogg",
+      "label": "OGG (Vorbis)"
+     },
+     {
+      "value": "flac",
+      "label": "FLAC (lossless)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "text_to_image",
+  "source": "text",
+  "target": "image",
+  "title": "Text â†’ Image",
+  "description": "Generate an image from a prompt with AI, or design a typography poster.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file_or_text",
+  "accepted_extensions": [
+   ".txt"
+  ],
+  "modes": [
+   {
+    "id": "ai",
+    "label": "AI image (FLUX.1-schnell)",
+    "description": "Hosted AI provider generates the image.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "poster",
+    "label": "Typography poster",
+    "description": "Pillow renders your text as a designed poster (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "pillow"
+    ],
+    "kind": "cpu"
+   }
+  ],
+  "params": [
+   {
+    "name": "text",
+    "label": "Prompt / text",
+    "type": "textarea",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 2000,
+    "help": "Type here, or upload a .txt file instead.",
+    "modes": null
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "square",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "style",
+    "label": "Colour style",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Automatic"
+     },
+     {
+      "value": "brand",
+      "label": "Ember (brand)"
+     },
+     {
+      "value": "violet",
+      "label": "Violet night"
+     },
+     {
+      "value": "emerald",
+      "label": "Emerald"
+     },
+     {
+      "value": "rose",
+      "label": "Rose"
+     },
+     {
+      "value": "ocean",
+      "label": "Ocean"
+     },
+     {
+      "value": "amber",
+      "label": "Amber"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "poster"
+    ]
+   },
+   {
+    "name": "image_format",
+    "label": "Image format",
+    "type": "select",
+    "default": "png",
+    "choices": [
+     {
+      "value": "png",
+      "label": "PNG"
+     },
+     {
+      "value": "jpg",
+      "label": "JPEG"
+     },
+     {
+      "value": "webp",
+      "label": "WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "text_to_video",
+  "source": "text",
+  "target": "video",
+  "title": "Text â†’ Video",
+  "description": "Turn a script into a narrated scene video with captions.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file_or_text",
+  "accepted_extensions": [
+   ".txt"
+  ],
+  "modes": [
+   {
+    "id": "slides",
+    "label": "Narrated typography scenes",
+    "description": "Scene cards + Kokoro narration + camera motion (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "pillow",
+     "ffmpeg",
+     "kokoro"
+    ],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "ai_video",
+    "label": "AI video generation (Wan 2.x)",
+    "description": "True text-to-video needs a GPU video model; no free hosted provider exists, so it is not offered yet.",
+    "status": "coming_soon",
+    "reason": null,
+    "engines": [],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "ai_scenes",
+    "label": "AI-illustrated scenes",
+    "description": "AI image per scene + narration + camera motion.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "pillow",
+     "ffmpeg",
+     "kokoro"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "text",
+    "label": "Script",
+    "type": "textarea",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 1800,
+    "help": "Each sentence becomes a scene (max 10 scenes).",
+    "modes": null
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "landscape",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "style",
+    "label": "Colour style",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Automatic"
+     },
+     {
+      "value": "brand",
+      "label": "Ember (brand)"
+     },
+     {
+      "value": "violet",
+      "label": "Violet night"
+     },
+     {
+      "value": "emerald",
+      "label": "Emerald"
+     },
+     {
+      "value": "rose",
+      "label": "Rose"
+     },
+     {
+      "value": "ocean",
+      "label": "Ocean"
+     },
+     {
+      "value": "amber",
+      "label": "Amber"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "narrate",
+    "label": "Narrate scenes",
+    "type": "boolean",
+    "default": true,
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "voice",
+    "label": "Voice",
+    "type": "select",
+    "default": "af_heart",
+    "choices": [
+     {
+      "value": "af_heart",
+      "label": "Heart: US English, female"
+     },
+     {
+      "value": "af_bella",
+      "label": "Bella: US English, female"
+     },
+     {
+      "value": "af_sarah",
+      "label": "Sarah: US English, female"
+     },
+     {
+      "value": "am_michael",
+      "label": "Michael: US English, male"
+     },
+     {
+      "value": "am_adam",
+      "label": "Adam: US English, male"
+     },
+     {
+      "value": "bf_emma",
+      "label": "Emma: British English, female"
+     },
+     {
+      "value": "bf_isabella",
+      "label": "Isabella: British English, female"
+     },
+     {
+      "value": "bm_george",
+      "label": "George: British English, male"
+     },
+     {
+      "value": "bm_daniel",
+      "label": "Daniel: British English, male"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "speed",
+    "label": "Speaking speed",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.5,
+    "max": 2.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "text_to_animation",
+  "source": "text",
+  "target": "animation",
+  "title": "Text â†’ Animation",
+  "description": "Kinetic typography, or an AI image brought to life as a loop.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file_or_text",
+  "accepted_extensions": [
+   ".txt"
+  ],
+  "modes": [
+   {
+    "id": "kinetic",
+    "label": "Kinetic typography",
+    "description": "Words animate in one by one (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_loop",
+    "label": "AI image loop",
+    "description": "AI image + seamless camera loop.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "pillow",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "text",
+    "label": "Text / prompt",
+    "type": "textarea",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 600,
+    "help": "Type here, or upload a .txt file instead.",
+    "modes": null
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "square",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "style",
+    "label": "Colour style",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Automatic"
+     },
+     {
+      "value": "brand",
+      "label": "Ember (brand)"
+     },
+     {
+      "value": "violet",
+      "label": "Violet night"
+     },
+     {
+      "value": "emerald",
+      "label": "Emerald"
+     },
+     {
+      "value": "rose",
+      "label": "Rose"
+     },
+     {
+      "value": "ocean",
+      "label": "Ocean"
+     },
+     {
+      "value": "amber",
+      "label": "Amber"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "kinetic"
+    ]
+   },
+   {
+    "name": "animation_format",
+    "label": "Animation format",
+    "type": "select",
+    "default": "gif",
+    "choices": [
+     {
+      "value": "gif",
+      "label": "GIF"
+     },
+     {
+      "value": "webp",
+      "label": "Animated WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "audio_to_image",
+  "source": "audio",
+  "target": "image",
+  "title": "Audio â†’ Image",
+  "description": "Waveform art, a spectrogram, or AI cover art inspired by the sound.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp3",
+   ".wav",
+   ".aac",
+   ".flac",
+   ".ogg",
+   ".m4a",
+   ".wma"
+  ],
+  "modes": [
+   {
+    "id": "waveform",
+    "label": "Waveform art",
+    "description": "Real waveform on a mood-matched design (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "spectrogram",
+    "label": "Spectrogram",
+    "description": "Frequency map of the whole recording (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_cover",
+    "label": "AI cover art",
+    "description": "Speech + mood â†’ prompt â†’ AI image.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "landscape",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "title",
+    "label": "Title",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 120,
+    "help": "",
+    "modes": [
+     "waveform"
+    ]
+   },
+   {
+    "name": "palette",
+    "label": "Spectrogram colours",
+    "type": "select",
+    "default": "magma",
+    "choices": [
+     {
+      "value": "magma",
+      "label": "Magma"
+     },
+     {
+      "value": "viridis",
+      "label": "Viridis"
+     },
+     {
+      "value": "plasma",
+      "label": "Plasma"
+     },
+     {
+      "value": "fire",
+      "label": "Fire"
+     },
+     {
+      "value": "cool",
+      "label": "Cool"
+     },
+     {
+      "value": "rainbow",
+      "label": "Rainbow"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "spectrogram"
+    ]
+   },
+   {
+    "name": "prompt_hint",
+    "label": "Describe what you want (optional)",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 300,
+    "help": "",
+    "modes": [
+     "ai_cover"
+    ]
+   },
+   {
+    "name": "model",
+    "label": "Speech model",
+    "type": "select",
+    "default": "tiny",
+    "choices": [
+     {
+      "value": "tiny",
+      "label": "Tiny: fastest, lowest accuracy (~75 MB)"
+     },
+     {
+      "value": "base",
+      "label": "Base: balanced (~145 MB)"
+     },
+     {
+      "value": "small",
+      "label": "Small: more accurate, ~3x slower (~480 MB)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Larger models are more accurate but slower on CPU.",
+    "modes": [
+     "ai_cover"
+    ]
+   },
+   {
+    "name": "image_format",
+    "label": "Image format",
+    "type": "select",
+    "default": "png",
+    "choices": [
+     {
+      "value": "png",
+      "label": "PNG"
+     },
+     {
+      "value": "jpg",
+      "label": "JPEG"
+     },
+     {
+      "value": "webp",
+      "label": "WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "audio_to_video",
+  "source": "audio",
+  "target": "video",
+  "title": "Audio â†’ Video",
+  "description": "An audio-reactive visualiser video, with optional speech captions.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp3",
+   ".wav",
+   ".aac",
+   ".flac",
+   ".ogg",
+   ".m4a",
+   ".wma"
+  ],
+  "modes": [
+   {
+    "id": "visualizer",
+    "label": "Visualiser",
+    "description": "Waves / spectrum / bars over a designed background (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_visualizer",
+    "label": "Visualiser on AI art",
+    "description": "AI background generated from the audio.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "visual_style",
+    "label": "Visual style",
+    "type": "select",
+    "default": "waves",
+    "choices": [
+     {
+      "value": "waves",
+      "label": "Waves"
+     },
+     {
+      "value": "spectrum",
+      "label": "Scrolling spectrum"
+     },
+     {
+      "value": "bars",
+      "label": "Frequency bars"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "landscape",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "title",
+    "label": "Title",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 120,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "captions",
+    "label": "Add speech captions (Whisper)",
+    "type": "boolean",
+    "default": false,
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "model",
+    "label": "Speech model",
+    "type": "select",
+    "default": "tiny",
+    "choices": [
+     {
+      "value": "tiny",
+      "label": "Tiny: fastest, lowest accuracy (~75 MB)"
+     },
+     {
+      "value": "base",
+      "label": "Base: balanced (~145 MB)"
+     },
+     {
+      "value": "small",
+      "label": "Small: more accurate, ~3x slower (~480 MB)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Larger models are more accurate but slower on CPU.",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "audio_to_animation",
+  "source": "audio",
+  "target": "animation",
+  "title": "Audio â†’ Animation",
+  "description": "A short animation that moves with the sound.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp3",
+   ".wav",
+   ".aac",
+   ".flac",
+   ".ogg",
+   ".m4a",
+   ".wma"
+  ],
+  "modes": [
+   {
+    "id": "waveform",
+    "label": "Waveform loop",
+    "description": "Animated visualiser (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "pulse",
+    "label": "Beat pulse",
+    "description": "Title card pulsing with loudness (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_pulse",
+    "label": "AI art pulse",
+    "description": "AI artwork pulsing with loudness.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_image",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "start",
+    "label": "Start (seconds)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 3600,
+    "step": 0.5,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "seconds",
+    "label": "Length (seconds)",
+    "type": "number",
+    "default": 6,
+    "choices": null,
+    "min": 1,
+    "max": 15,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "visual_style",
+    "label": "Visual style",
+    "type": "select",
+    "default": "waves",
+    "choices": [
+     {
+      "value": "waves",
+      "label": "Waves"
+     },
+     {
+      "value": "spectrum",
+      "label": "Scrolling spectrum"
+     },
+     {
+      "value": "bars",
+      "label": "Frequency bars"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "waveform"
+    ]
+   },
+   {
+    "name": "title",
+    "label": "Title",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 80,
+    "help": "",
+    "modes": [
+     "pulse"
+    ]
+   },
+   {
+    "name": "prompt_hint",
+    "label": "Describe what you want (optional)",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 300,
+    "help": "",
+    "modes": [
+     "ai_pulse"
+    ]
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "square",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "animation_format",
+    "label": "Animation format",
+    "type": "select",
+    "default": "gif",
+    "choices": [
+     {
+      "value": "gif",
+      "label": "GIF"
+     },
+     {
+      "value": "webp",
+      "label": "Animated WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "image_to_text",
+  "source": "image",
+  "target": "text",
+  "title": "Image â†’ Text",
+  "description": "Extract the text in an image (OCR), or describe the image with AI.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".png",
+   ".jpg",
+   ".jpeg",
+   ".webp",
+   ".bmp",
+   ".gif"
+  ],
+  "modes": [
+   {
+    "id": "ocr",
+    "label": "Extract text (OCR)",
+    "description": "Tesseract OCR (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "tesseract",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "describe",
+    "label": "Describe image (AI)",
+    "description": "Hosted vision-language model describes the image.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "ocr_language",
+    "label": "Text language",
+    "type": "select",
+    "default": "eng",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Must be installed in Tesseract on the server.",
+    "modes": [
+     "ocr"
+    ]
+   },
+   {
+    "name": "layout",
+    "label": "Text layout",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Automatic page layout"
+     },
+     {
+      "value": "block",
+      "label": "Single uniform block of text"
+     },
+     {
+      "value": "sparse",
+      "label": "Sparse text (signs, memes, UI screenshots)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "ocr"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "image_to_audio",
+  "source": "image",
+  "target": "audio",
+  "title": "Image â†’ Audio",
+  "description": "Read the text in an image aloud, or describe the image in speech.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".png",
+   ".jpg",
+   ".jpeg",
+   ".webp",
+   ".bmp",
+   ".gif"
+  ],
+  "modes": [
+   {
+    "id": "read_aloud",
+    "label": "Read text aloud",
+    "description": "Tesseract OCR â†’ Kokoro TTS.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "tesseract",
+     "pillow",
+     "kokoro",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "describe",
+    "label": "Describe in speech (AI)",
+    "description": "AI description â†’ Kokoro TTS.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "pillow",
+     "kokoro",
+     "ffmpeg"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "ocr_language",
+    "label": "Text language",
+    "type": "select",
+    "default": "eng",
+    "choices": [
+     {
+      "value": "eng",
+      "label": "English"
+     },
+     {
+      "value": "hin",
+      "label": "Hindi"
+     },
+     {
+      "value": "spa",
+      "label": "Spanish"
+     },
+     {
+      "value": "fra",
+      "label": "French"
+     },
+     {
+      "value": "deu",
+      "label": "German"
+     },
+     {
+      "value": "ita",
+      "label": "Italian"
+     },
+     {
+      "value": "por",
+      "label": "Portuguese"
+     },
+     {
+      "value": "rus",
+      "label": "Russian"
+     },
+     {
+      "value": "jpn",
+      "label": "Japanese"
+     },
+     {
+      "value": "kor",
+      "label": "Korean"
+     },
+     {
+      "value": "chi_sim",
+      "label": "Chinese (Simplified)"
+     },
+     {
+      "value": "ara",
+      "label": "Arabic"
+     },
+     {
+      "value": "ben",
+      "label": "Bengali"
+     },
+     {
+      "value": "tam",
+      "label": "Tamil"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "Must be installed in Tesseract on the server.",
+    "modes": [
+     "read_aloud"
+    ]
+   },
+   {
+    "name": "layout",
+    "label": "Text layout",
+    "type": "select",
+    "default": "auto",
+    "choices": [
+     {
+      "value": "auto",
+      "label": "Automatic page layout"
+     },
+     {
+      "value": "block",
+      "label": "Single uniform block of text"
+     },
+     {
+      "value": "sparse",
+      "label": "Sparse text (signs, memes, UI screenshots)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_aloud"
+    ]
+   },
+   {
+    "name": "voice",
+    "label": "Voice",
+    "type": "select",
+    "default": "af_heart",
+    "choices": [
+     {
+      "value": "af_heart",
+      "label": "Heart: US English, female"
+     },
+     {
+      "value": "af_bella",
+      "label": "Bella: US English, female"
+     },
+     {
+      "value": "af_sarah",
+      "label": "Sarah: US English, female"
+     },
+     {
+      "value": "am_michael",
+      "label": "Michael: US English, male"
+     },
+     {
+      "value": "am_adam",
+      "label": "Adam: US English, male"
+     },
+     {
+      "value": "bf_emma",
+      "label": "Emma: British English, female"
+     },
+     {
+      "value": "bf_isabella",
+      "label": "Isabella: British English, female"
+     },
+     {
+      "value": "bm_george",
+      "label": "George: British English, male"
+     },
+     {
+      "value": "bm_daniel",
+      "label": "Daniel: British English, male"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_aloud",
+     "describe"
+    ]
+   },
+   {
+    "name": "speed",
+    "label": "Speaking speed",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.5,
+    "max": 2.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_aloud",
+     "describe"
+    ]
+   },
+   {
+    "name": "audio_format",
+    "label": "Audio format",
+    "type": "select",
+    "default": "mp3",
+    "choices": [
+     {
+      "value": "mp3",
+      "label": "MP3"
+     },
+     {
+      "value": "wav",
+      "label": "WAV (lossless)"
+     },
+     {
+      "value": "m4a",
+      "label": "M4A (AAC)"
+     },
+     {
+      "value": "ogg",
+      "label": "OGG (Vorbis)"
+     },
+     {
+      "value": "flac",
+      "label": "FLAC (lossless)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "read_aloud",
+     "describe"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "image_to_video",
+  "source": "image",
+  "target": "video",
+  "title": "Image â†’ Video",
+  "description": "Cinematic camera motion, or an AI-narrated video of the image.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".png",
+   ".jpg",
+   ".jpeg",
+   ".webp",
+   ".bmp",
+   ".gif"
+  ],
+  "modes": [
+   {
+    "id": "ken_burns",
+    "label": "Camera motion",
+    "description": "Smooth Ken Burns zoom/pan (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_motion",
+    "label": "AI image-to-video (Wan 2.x)",
+    "description": "Generated motion needs a GPU video model; no free hosted provider exists, so it is not offered yet.",
+    "status": "coming_soon",
+    "reason": null,
+    "engines": [],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "narrated",
+    "label": "AI-narrated",
+    "description": "AI describes the image; Kokoro narrates over the motion.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "kokoro",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "motion",
+    "label": "Motion",
+    "type": "select",
+    "default": "zoom_in",
+    "choices": [
+     {
+      "value": "zoom_in",
+      "label": "Slow zoom in"
+     },
+     {
+      "value": "zoom_out",
+      "label": "Slow zoom out"
+     },
+     {
+      "value": "pan_left",
+      "label": "Pan left"
+     },
+     {
+      "value": "pan_right",
+      "label": "Pan right"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "seconds",
+    "label": "Duration (seconds)",
+    "type": "number",
+    "default": 6,
+    "choices": null,
+    "min": 2,
+    "max": 30,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "ken_burns"
+    ]
+   },
+   {
+    "name": "voice",
+    "label": "Voice",
+    "type": "select",
+    "default": "af_heart",
+    "choices": [
+     {
+      "value": "af_heart",
+      "label": "Heart: US English, female"
+     },
+     {
+      "value": "af_bella",
+      "label": "Bella: US English, female"
+     },
+     {
+      "value": "af_sarah",
+      "label": "Sarah: US English, female"
+     },
+     {
+      "value": "am_michael",
+      "label": "Michael: US English, male"
+     },
+     {
+      "value": "am_adam",
+      "label": "Adam: US English, male"
+     },
+     {
+      "value": "bf_emma",
+      "label": "Emma: British English, female"
+     },
+     {
+      "value": "bf_isabella",
+      "label": "Isabella: British English, female"
+     },
+     {
+      "value": "bm_george",
+      "label": "George: British English, male"
+     },
+     {
+      "value": "bm_daniel",
+      "label": "Daniel: British English, male"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "narrated"
+    ]
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "landscape",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "image_to_animation",
+  "source": "image",
+  "target": "animation",
+  "title": "Image â†’ Animation",
+  "description": "A seamless looping animation with camera motion.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".png",
+   ".jpg",
+   ".jpeg",
+   ".webp",
+   ".bmp",
+   ".gif"
+  ],
+  "modes": [
+   {
+    "id": "loop",
+    "label": "Seamless motion loop",
+    "description": "Zoom/pan boomerang loop (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_animate",
+    "label": "AI animation (AnimateDiff)",
+    "description": "Needs a GPU animation model; no free hosted provider exists, so it is not offered yet.",
+    "status": "coming_soon",
+    "reason": null,
+    "engines": [],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "motion",
+    "label": "Motion",
+    "type": "select",
+    "default": "zoom_in",
+    "choices": [
+     {
+      "value": "zoom_in",
+      "label": "Slow zoom in"
+     },
+     {
+      "value": "zoom_out",
+      "label": "Slow zoom out"
+     },
+     {
+      "value": "pan_left",
+      "label": "Pan left"
+     },
+     {
+      "value": "pan_right",
+      "label": "Pan right"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "seconds",
+    "label": "Loop half-length (seconds)",
+    "type": "number",
+    "default": 2,
+    "choices": null,
+    "min": 1,
+    "max": 6,
+    "step": 0.5,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "aspect",
+    "label": "Shape",
+    "type": "select",
+    "default": "square",
+    "choices": [
+     {
+      "value": "landscape",
+      "label": "Landscape 16:9"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait 9:16"
+     },
+     {
+      "value": "square",
+      "label": "Square 1:1"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "animation_format",
+    "label": "Animation format",
+    "type": "select",
+    "default": "gif",
+    "choices": [
+     {
+      "value": "gif",
+      "label": "GIF"
+     },
+     {
+      "value": "webp",
+      "label": "Animated WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "video_to_image",
+  "source": "video",
+  "target": "image",
+  "title": "Video â†’ Image",
+  "description": "Extract and edit a frame, or let the app pick the sharpest frame.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp4",
+   ".mov",
+   ".avi",
+   ".mkv",
+   ".webm",
+   ".flv",
+   ".wmv",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "frame",
+    "label": "Pick a frame",
+    "description": "Exact frame at a timestamp + edits.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "best_frame",
+    "label": "Best frame (auto)",
+    "description": "Samples 12 frames and keeps the sharpest.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "poster",
+    "label": "Poster / thumbnail",
+    "description": "Strongest frame + title band (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_poster",
+    "label": "AI poster",
+    "description": "AI describes the video's best frame and paints a poster.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_caption",
+     "ai_image",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   },
+   {
+    "id": "ai_restyle",
+    "label": "AI restyle (img2img)",
+    "description": "The sharpest frame repainted by Stable Diffusion in the style you describe.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_img2img",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "timestamp",
+    "label": "Timestamp (seconds)",
+    "type": "number",
+    "default": 0.0,
+    "choices": null,
+    "min": 0,
+    "max": 86400,
+    "step": 0.04,
+    "max_length": null,
+    "help": "Use the preview player to find the moment you want.",
+    "modes": [
+     "frame"
+    ]
+   },
+   {
+    "name": "title",
+    "label": "Poster title",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 120,
+    "help": "",
+    "modes": [
+     "poster",
+     "ai_poster"
+    ]
+   },
+   {
+    "name": "style_prompt",
+    "label": "Style (describe the look)",
+    "type": "text",
+    "default": "a vibrant watercolor painting",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 300,
+    "help": "e.g. 'anime illustration', 'oil painting', 'cyberpunk neon'",
+    "modes": [
+     "ai_restyle"
+    ]
+   },
+   {
+    "name": "strength",
+    "label": "How strongly to restyle",
+    "type": "number",
+    "default": 0.6,
+    "choices": null,
+    "min": 0.2,
+    "max": 0.9,
+    "step": 0.05,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "ai_restyle"
+    ]
+   },
+   {
+    "name": "rotate",
+    "label": "Rotate",
+    "type": "select",
+    "default": "0",
+    "choices": [
+     {
+      "value": "0",
+      "label": "None"
+     },
+     {
+      "value": "90",
+      "label": "90Â° right"
+     },
+     {
+      "value": "180",
+      "label": "180Â°"
+     },
+     {
+      "value": "270",
+      "label": "90Â° left"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "crop_left",
+    "label": "Crop left (%)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 45,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "crop_right",
+    "label": "Crop right (%)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 45,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "crop_top",
+    "label": "Crop top (%)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 45,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "crop_bottom",
+    "label": "Crop bottom (%)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 45,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "brightness",
+    "label": "Brightness",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.2,
+    "max": 3.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "contrast",
+    "label": "Contrast",
+    "type": "number",
+    "default": 1.0,
+    "choices": null,
+    "min": 0.2,
+    "max": 3.0,
+    "step": 0.1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "grayscale",
+    "label": "Black & white",
+    "type": "boolean",
+    "default": false,
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "max_width",
+    "label": "Max width (px, 0 = original)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 7680,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "image_format",
+    "label": "Image format",
+    "type": "select",
+    "default": "png",
+    "choices": [
+     {
+      "value": "png",
+      "label": "PNG"
+     },
+     {
+      "value": "jpg",
+      "label": "JPEG"
+     },
+     {
+      "value": "webp",
+      "label": "WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "video_to_animation",
+  "source": "video",
+  "target": "animation",
+  "title": "Video â†’ Animation",
+  "description": "Turn a moment of a video into an optimised GIF or animated WebP.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".mp4",
+   ".mov",
+   ".avi",
+   ".mkv",
+   ".webm",
+   ".flv",
+   ".wmv",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "clip",
+    "label": "Clip to animation",
+    "description": "Palette-optimised GIF / WebP with effects (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_stylize",
+    "label": "AI video-to-animation (AnimateDiff)",
+    "description": "Generative restyling of motion needs a GPU animation model; no free hosted provider exists, so it is not offered yet. The CPU mode's effects (cartoon, vintage, B&W) are available.",
+    "status": "coming_soon",
+    "reason": null,
+    "engines": [],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "start",
+    "label": "Start (seconds)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 86400,
+    "step": 0.1,
+    "max_length": null,
+    "help": "Use the preview player to find the moment.",
+    "modes": null
+   },
+   {
+    "name": "duration",
+    "label": "Length (seconds)",
+    "type": "number",
+    "default": 4,
+    "choices": null,
+    "min": 0.5,
+    "max": 15,
+    "step": 0.5,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "fps",
+    "label": "Frames per second",
+    "type": "number",
+    "default": 12,
+    "choices": null,
+    "min": 5,
+    "max": 25,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "width",
+    "label": "Width (px)",
+    "type": "number",
+    "default": 480,
+    "choices": null,
+    "min": 120,
+    "max": 1080,
+    "step": 10,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "effect",
+    "label": "Effect",
+    "type": "select",
+    "default": "none",
+    "choices": [
+     {
+      "value": "none",
+      "label": "None"
+     },
+     {
+      "value": "cartoon",
+      "label": "Cartoon edges"
+     },
+     {
+      "value": "grayscale",
+      "label": "Black & white"
+     },
+     {
+      "value": "vintage",
+      "label": "Vintage"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "boomerang",
+    "label": "Boomerang (forward then back)",
+    "type": "boolean",
+    "default": false,
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "animation_format",
+    "label": "Animation format",
+    "type": "select",
+    "default": "gif",
+    "choices": [
+     {
+      "value": "gif",
+      "label": "GIF"
+     },
+     {
+      "value": "webp",
+      "label": "Animated WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "animation_to_image",
+  "source": "animation",
+  "target": "image",
+  "title": "Animation â†’ Image",
+  "description": "The sharpest frame, a titled poster, or a contact sheet.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".gif",
+   ".webp",
+   ".mp4",
+   ".webm",
+   ".mov",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "best_frame",
+    "label": "Best frame",
+    "description": "Sharpest frame picked automatically (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "poster",
+    "label": "Poster",
+    "description": "Best frame with a title band (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "contact_sheet",
+    "label": "Contact sheet",
+    "description": "Grid of evenly sampled frames (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_restyle",
+    "label": "AI restyle (img2img)",
+    "description": "The sharpest frame repainted by Stable Diffusion in the style you describe.",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ai_img2img",
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "title",
+    "label": "Title",
+    "type": "text",
+    "default": "",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 120,
+    "help": "",
+    "modes": [
+     "poster"
+    ]
+   },
+   {
+    "name": "style_prompt",
+    "label": "Style (describe the look)",
+    "type": "text",
+    "default": "a vibrant watercolor painting",
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": 300,
+    "help": "e.g. 'anime illustration', 'oil painting', 'cyberpunk neon'",
+    "modes": [
+     "ai_restyle"
+    ]
+   },
+   {
+    "name": "strength",
+    "label": "How strongly to restyle",
+    "type": "number",
+    "default": 0.6,
+    "choices": null,
+    "min": 0.2,
+    "max": 0.9,
+    "step": 0.05,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "ai_restyle"
+    ]
+   },
+   {
+    "name": "frames",
+    "label": "Frames",
+    "type": "number",
+    "default": 12,
+    "choices": null,
+    "min": 4,
+    "max": 24,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "contact_sheet"
+    ]
+   },
+   {
+    "name": "columns",
+    "label": "Columns",
+    "type": "number",
+    "default": 4,
+    "choices": null,
+    "min": 2,
+    "max": 6,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": [
+     "contact_sheet"
+    ]
+   },
+   {
+    "name": "image_format",
+    "label": "Image format",
+    "type": "select",
+    "default": "png",
+    "choices": [
+     {
+      "value": "png",
+      "label": "PNG"
+     },
+     {
+      "value": "jpg",
+      "label": "JPEG"
+     },
+     {
+      "value": "webp",
+      "label": "WebP"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ },
+ {
+  "id": "animation_to_video",
+  "source": "animation",
+  "target": "video",
+  "title": "Animation â†’ Video",
+  "description": "Convert a GIF/WebP into a shareable MP4 or WebM, looped and smoothed.",
+  "category": "generative",
+  "status": "available",
+  "input_kind": "file",
+  "accepted_extensions": [
+   ".gif",
+   ".webp",
+   ".mp4",
+   ".webm",
+   ".mov",
+   ".m4v"
+  ],
+  "modes": [
+   {
+    "id": "convert",
+    "label": "Convert",
+    "description": "Frame-exact conversion with optional motion smoothing (CPU).",
+    "status": "available",
+    "reason": null,
+    "engines": [
+     "ffmpeg",
+     "pillow"
+    ],
+    "kind": "cpu"
+   },
+   {
+    "id": "ai_interpolate",
+    "label": "AI frame interpolation (RIFE)",
+    "description": "Needs a GPU interpolation model; no free hosted provider exists, so it is not offered yet. The CPU mode's motion smoothing (FFmpeg minterpolate) is available.",
+    "status": "coming_soon",
+    "reason": null,
+    "engines": [],
+    "kind": "ai_provider"
+   }
+  ],
+  "params": [
+   {
+    "name": "loops",
+    "label": "Repeat",
+    "type": "number",
+    "default": 3,
+    "choices": null,
+    "min": 1,
+    "max": 20,
+    "step": 1,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "width",
+    "label": "Width (px, 0 = original)",
+    "type": "number",
+    "default": 0,
+    "choices": null,
+    "min": 0,
+    "max": 1920,
+    "step": 10,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "smooth",
+    "label": "Motion smoothing (interpolate to 30 fps)",
+    "type": "boolean",
+    "default": false,
+    "choices": null,
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   },
+   {
+    "name": "video_format",
+    "label": "Video format",
+    "type": "select",
+    "default": "mp4",
+    "choices": [
+     {
+      "value": "mp4",
+      "label": "MP4 (H.264)"
+     },
+     {
+      "value": "webm",
+      "label": "WebM (VP9)"
+     }
+    ],
+    "min": null,
+    "max": null,
+    "step": null,
+    "max_length": null,
+    "help": "",
+    "modes": null
+   }
+  ]
+ }
+]

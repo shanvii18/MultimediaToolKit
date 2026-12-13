@@ -14,6 +14,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.router import router as api_v1_router
 from app.core.config import settings
+from app.core.keepalive import KeepAlive, parse_hours, resolve_url
 from app.core.migrations import upgrade_database
 from app.core.observability import REQUEST_ID_HEADER, request_context_middleware, setup_logging
 from app.core.telemetry import instrument_app, setup_azure_monitor
@@ -39,9 +40,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         worker = JobWorker(default_worker_id("embedded"))
         worker.start_in_background()
+    keepalive = None
+    keepalive_url = resolve_url(settings.KEEPALIVE_URL)
+    if keepalive_url:
+        keepalive = KeepAlive(
+            keepalive_url, settings.KEEPALIVE_INTERVAL_SECONDS, parse_hours(settings.KEEPALIVE_HOURS_UTC)
+        )
+        keepalive.start()
     try:
         yield
     finally:
+        if keepalive:
+            keepalive.stop()
         if worker:
             worker.stop()
 
