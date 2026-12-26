@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, lastEmailTo, signIn, signUp, test, uniqueEmail } from "./fixtures";
+import { expect, lastEmailTo, signIn, signUp, test, uniqueEmail, openConversion } from "./fixtures";
 
 const PASSWORD = "e2e-pass-4471";
 const DEMO = path.resolve(__dirname, "..", "..", "demo-files");
@@ -7,8 +7,10 @@ const DEMO = path.resolve(__dirname, "..", "..", "demo-files");
 test("sign up, run a conversion, download the result, sign out", async ({ page }) => {
   await signUp(page, uniqueEmail("convert"), PASSWORD);
 
-  await page.goto("/convert/text_to_image");
-  await page.getByRole("button", { name: /Typography poster/ }).click();
+  await openConversion(page, "text_to_image");
+  // With no AI keys the poster is the only mode, so the page shows no mode picker.
+  const poster = page.getByRole("button", { name: /Typography poster/ });
+  if (await poster.count()) await poster.click();
   await page.getByPlaceholder("Type or paste text…").fill("Playwright end-to-end test");
   await page.getByRole("button", { name: /^Run Text → Image/ }).click();
   await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
@@ -26,7 +28,7 @@ test("sign up, run a conversion, download the result, sign out", async ({ page }
 });
 
 test("a visitor converts without an account, hits the free limit, signs up and keeps their work", async ({ page }) => {
-  await page.goto("/convert/text_to_image");
+  await openConversion(page, "text_to_image");
   await expect(page.getByTestId("guest-note")).toContainText("3 free conversions");
   const box = page.getByPlaceholder("Type or paste text…");
   for (const [i, left] of [[1, "2 free left"], [2, "1 free left"], [3, "0 free left"]] as const) {
@@ -56,7 +58,7 @@ test("a visitor converts without an account, hits the free limit, signs up and k
 });
 
 test("try with a sample: one click loads a file a visitor can convert without an account", async ({ page }) => {
-  await page.goto("/convert/image_to_text");
+  await openConversion(page, "image_to_text");
   await page.getByRole("button", { name: "Try with a sample" }).click();
   await expect(page.getByAltText("Input preview")).toBeVisible();
   await expect(page.getByText(/max 10\.0 MB/)).toBeVisible();
@@ -67,7 +69,7 @@ test("try with a sample: one click loads a file a visitor can convert without an
 
 test("upload an image and extract its text (OCR)", async ({ page }) => {
   await signUp(page, uniqueEmail("ocr"), PASSWORD);
-  await page.goto("/convert/image_to_text");
+  await openConversion(page, "image_to_text");
   await page.locator('input[type="file"]').setInputFiles(path.join(DEMO, "sign.png"));
   await expect(page.getByAltText("Input preview")).toBeVisible();
   await page.getByRole("button", { name: /^Run Image → Text/ }).click();

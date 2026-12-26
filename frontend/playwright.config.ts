@@ -61,6 +61,9 @@ export default defineConfig({
         WORKER_POLL_INTERVAL_SECONDS: "0.5",
         SIGNUP_RATE_LIMIT_PER_HOUR: "1000",
         PASSWORD_RESET_RATE_LIMIT_PER_HOUR: "1000",
+        // Every test shares one IP; the per-IP guest caps (D59) would otherwise trip on repeats and retries.
+        GUEST_IP_DAILY_LIMIT: "1000",
+        GUEST_ACCOUNTS_PER_IP_PER_HOUR: "1000",
         FRONTEND_URL: `http://127.0.0.1:${WEB_PORT}`,
         ALLOWED_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
         COOKIE_SECURE: "false",
