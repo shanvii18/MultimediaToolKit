@@ -1,18 +1,27 @@
 import type { Metadata } from "next";
-import { Chakra_Petch, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/shell/AppShell";
 
 // One angular face for UI text and headings, a monospace for data and labels (D57).
-const uiFont = Chakra_Petch({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// The font files ship with the app (latin subset, SIL OFL 1.1, see ./fonts), so the build never
+// downloads from Google Fonts; that download failed intermittently in CI.
+const uiFont = localFont({
+  src: [
+    { path: "./fonts/ChakraPetch-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/ChakraPetch-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/ChakraPetch-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/ChakraPetch-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-sans",
   display: "swap",
 });
-const monoFont = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
+const monoFont = localFont({
+  src: [
+    { path: "./fonts/JetBrainsMono-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/JetBrainsMono-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/JetBrainsMono-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-mono",
   display: "swap",
 });
