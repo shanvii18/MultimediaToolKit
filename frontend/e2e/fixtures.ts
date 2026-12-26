@@ -90,3 +90,16 @@ export async function lastEmailTo(address: string): Promise<string> {
   }
   throw new Error(`no email for ${address}`);
 }
+
+/**
+ * Open a conversion page and wait for the server's live list of modes. The page first draws from the
+ * bundled catalogue copy (D58), which can list modes this test server cannot run (no AI keys in CI);
+ * clicking before the live list arrives raced with the re-render.
+ */
+export async function openConversion(page: Page, id: string): Promise<void> {
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/v1/conversions") && r.ok()),
+    page.goto(`/convert/${id}`),
+  ]);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+}
