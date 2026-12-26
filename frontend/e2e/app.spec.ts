@@ -55,6 +55,16 @@ test("a visitor converts without an account, hits the free limit, signs up and k
   await expect(page.getByText(/Text → Image|text_to_image/).first()).toBeVisible();
 });
 
+test("try with a sample: one click loads a file a visitor can convert without an account", async ({ page }) => {
+  await page.goto("/convert/image_to_text");
+  await page.getByRole("button", { name: "Try with a sample" }).click();
+  await expect(page.getByAltText("Input preview")).toBeVisible();
+  await expect(page.getByText(/max 10\.0 MB/)).toBeVisible();
+  await page.getByRole("button", { name: /^Run Image → Text/ }).click();
+  await expect(page.getByText(/Done\. \d+ file\(s\) produced\./)).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator("pre").first()).toContainText(/Library/i);
+});
+
 test("upload an image and extract its text (OCR)", async ({ page }) => {
   await signUp(page, uniqueEmail("ocr"), PASSWORD);
   await page.goto("/convert/image_to_text");
