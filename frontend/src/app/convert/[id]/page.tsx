@@ -455,7 +455,12 @@ export default function ConversionWorkspacePage() {
                 <Upload className="h-6 w-6 text-crimson-400 shrink-0" />
                 <span className="text-sm text-slate-300 truncate text-center sm:text-left">
                   {file ? (
-                    `${file.name} (${formatBytes(file.size)})`
+                    <>
+                      {file.name} ({formatBytes(file.size)})
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        Click to choose another file · max {formatBytes(maxBytes)}
+                      </span>
+                    </>
                   ) : (
                     <>
                       <span className="font-medium text-white">Drop a file here</span> or click to browse
