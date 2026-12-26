@@ -133,15 +133,27 @@ test("every other page renders for a signed-in user without browser errors", asy
   const pages: [string, RegExp][] = [
     ["/", /./],
     ["/jobs", /Conversion History/],
-    ["/modules", /Modules Directory/],
-    ["/modules/image-converter", /./],
-    ["/projects", /./],
-    ["/workspace", /Creation Studio/],
+    ["/dashboard", /Convert any media/],
+    ["/convert", /Convert media/],
+    ["/projects", /Library/],
+    ["/workspace", /Studio/],
   ];
   for (const [url, heading] of pages) {
     await page.goto(url);
     await expect(page.locator("h1").first(), url).toHaveText(heading);
-    await expect(page.getByText("Module Not Found")).toHaveCount(0);
+  }
+  // The old Modules catalogue now redirects to the Convert page.
+  for (const old of ["/modules", "/modules/image-converter"]) {
+    await page.goto(old);
+    await expect(page, old).toHaveURL(/\/convert$/);
   }
   expect(errors).toEqual([]);
+});
+
+test("Library and History ask a signed-out visitor to sign in", async ({ page }) => {
+  for (const url of ["/jobs", "/projects"]) {
+    await page.goto(url);
+    await expect(page.getByTestId("signin-notice"), url).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in", exact: true }).last()).toBeVisible();
+  }
 });

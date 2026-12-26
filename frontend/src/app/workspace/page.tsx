@@ -1,600 +1,219 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import {
-  Wand2,
-  FileVideo,
-  Upload,
-  ArrowRight,
-  CheckCircle,
-  AlertCircle,
-  Play,
-  Download,
-  Film,
-  Sparkles,
-  Loader2,
-  Music,
-  Camera,
-  Compass,
-  Info,
-} from "lucide-react";
-import { ApiClient, describeError } from "@/services/apiClient";
-import { getModuleBySlug } from "@/services/modulesCatalog";
-import { Job, Asset } from "@/types";
+import { AlertCircle, ArrowRight, Camera, Download, Loader2, Mic, Wand2 } from "lucide-react";
+import { ApiClient, ApiError, describeError } from "@/services/apiClient";
+import { AccountPrompt } from "@/components/auth/AccountPrompt";
+import { Job } from "@/types";
 
-function WorkspaceStudioContent() {
-  const searchParams = useSearchParams();
-  const toolParam = searchParams.get("tool");
-  const initialTool = toolParam || "idea-to-storyboard";
+const STYLES = [
+  "Cinematic Sci-Fi",
+  "Documentary Realism",
+  "Anime Cyberpunk",
+  "Commercial 3D",
+  "Moody Film Noir",
+  "Epic Fantasy",
+];
 
-  const isMediaExtractor = initialTool === "media-extractor";
-  const [activeTab, setActiveTab] = useState<"storyboard" | "media-extract">(
-    isMediaExtractor ? "media-extract" : "storyboard"
-  );
+const SAMPLE_IDEA =
+  "A 30-second ad for a college fest: students rushing in, stage lights, a dance performance, the crowd cheering, the logo at the end.";
 
-  // Detect if user launched an un-implemented or roadmap module
-  const currentModule = toolParam ? getModuleBySlug(toolParam) : null;
-  const isRoadmapModule =
-    currentModule && currentModule.status !== "operational" && toolParam !== "idea-to-storyboard";
+/** Studio: plan a video scene by scene from a one-line idea (the storyboard engine). */
+export default function StudioPage() {
+  const [idea, setIdea] = useState("");
+  const [style, setStyle] = useState(STYLES[0]);
+  const [duration, setDuration] = useState(30);
+  const [submitting, setSubmitting] = useState(false);
+  const [job, setJob] = useState<Job | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [accountPrompt, setAccountPrompt] = useState<string | null>(null);
 
-  // Storyboard form state
-  const [concept, setConcept] = useState(
-    "A deep-sea autonomous rover glides through bioluminescent trench caverns and uncovers an ancient crystalline artifact."
-  );
-  const [style, setStyle] = useState("Cinematic Sci-Fi");
-  const [duration, setDuration] = useState(60);
-
-  // Media extraction / Video-to-audio state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadedAsset, setUploadedAsset] = useState<Asset | null>(null);
-
-  // Job execution state
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeJob, setActiveJob] = useState<Job | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Sync activeTab if tool param changes
   useEffect(() => {
-    if (toolParam === "media-extractor") {
-      setActiveTab("media-extract");
-    } else if (toolParam === "idea-to-storyboard" || !toolParam) {
-      setActiveTab("storyboard");
-    }
-  }, [toolParam]);
-
-  // Poll active job status until terminal state
-  useEffect(() => {
-    if (!activeJob || activeJob.status === "succeeded" || activeJob.status === "failed") {
-      return;
-    }
-
-    const interval = setInterval(async () => {
+    if (!job || job.status === "succeeded" || job.status === "failed") return;
+    const timer = setInterval(async () => {
       try {
-        const updated = await ApiClient.getJob(activeJob.id);
-        setActiveJob(updated);
-      } catch (err) {
-        console.error("Job poll error:", err);
+        setJob(await ApiClient.getJob(job.id));
+      } catch (_) {
+        // a missed poll is retried on the next tick
       }
     }, 1500);
+    return () => clearInterval(timer);
+  }, [job]);
 
-    return () => clearInterval(interval);
-  }, [activeJob]);
-
-  // Handle Idea-to-Storyboard execution
-  const handleGenerateStoryboard = async () => {
-    const trimmed = concept.trim();
-    if (!trimmed) {
-      setErrorMsg("Please enter a creative concept or narrative pitch.");
+  const makePlan = async () => {
+    const text = idea.trim();
+    if (text.split(/\s+/).length < 3 || text.length < 12) {
+      setError("Describe your idea in a few more words (at least 3 words).");
       return;
     }
-    if (trimmed.split(/\s+/).length < 3 || trimmed.length < 12) {
-      setErrorMsg("Concept brief is too brief. Please provide at least 3 descriptive words (min 12 characters).");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMsg(null);
+    setSubmitting(true);
+    setError(null);
     try {
-      const job = await ApiClient.createJob("idea_to_storyboard", [], {
-        concept: trimmed,
-        style,
-        duration: Number(duration),
-      });
-      setActiveJob(job);
-    } catch (err: any) {
-      setErrorMsg(describeError(err));
+      await ApiClient.ensureSession(); // works without an account (guest)
+      setJob(await ApiClient.createJob("idea_to_storyboard", [], { concept: text, style, duration: Number(duration) }));
+      window.dispatchEvent(new CustomEvent("mtk:signed-in")); // refresh the "free left" counter
+    } catch (e) {
+      if (e instanceof ApiError && e.needsAccount) setAccountPrompt(e.message);
+      else setError(describeError(e));
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  // Handle file upload for media extraction
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
-    const file = e.target.files[0];
-
-    if (file.size === 0) {
-      setErrorMsg("Selected file is empty (0 bytes). Please select a valid video file.");
-      return;
-    }
-
-    if (file.size > 100 * 1024 * 1024) {
-      setErrorMsg("File exceeds the 100 MB upload cap. Please select a smaller media file.");
-      return;
-    }
-
-    setSelectedFile(file);
-    setUploading(true);
-    setErrorMsg(null);
-    setActiveJob(null);
-    try {
-      const asset = await ApiClient.uploadMedia(file);
-      setUploadedAsset(asset);
-    } catch (err: any) {
-      setErrorMsg(describeError(err));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  // Handle Video-to-Audio task
-  const handleExtractAudio = async () => {
-    if (!uploadedAsset) {
-      setErrorMsg("Please upload a media file first.");
-      return;
-    }
-    setIsSubmitting(true);
-    setErrorMsg(null);
-    try {
-      const job = await ApiClient.createJob("video_to_audio", [uploadedAsset.id], {
-        audio_format: "mp3",
-      });
-      setActiveJob(job);
-    } catch (err: any) {
-      setErrorMsg(describeError(err));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const storyboardData = activeJob?.outputs?.[0]?.asset?.metadata_json?.storyboard_data;
+  const plan = job?.outputs?.[0]?.asset?.metadata_json?.storyboard_data;
+  const busy = submitting || job?.status === "queued" || job?.status === "running";
 
   return (
     <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-8">
-      {/* Studio Header */}
       <div className="space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-500/10 border border-crimson-500/20 text-crimson-400 text-xs font-mono">
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>Multimodal Creation & Processing Studio</span>
-        </div>
-        <h1 className="text-3xl font-extrabold text-white tracking-tight">Active Creation Studio</h1>
-        <p className="text-sm text-slate-400">
-          Execute genuinely functional multimedia workflows: direct multi-scene cinematic storyboard synthesis and native
-          FFmpeg audio extraction.
+        <h1 className="text-3xl font-extrabold text-white tracking-tight">Studio: plan a video</h1>
+        <p className="text-sm text-slate-400 max-w-2xl">
+          Write your idea in one or two sentences. You get a scene-by-scene plan: what to film, what to say and which
+          sounds to use. Handy for ads, reels and class projects.
         </p>
       </div>
 
-      {/* Roadmap Navigation Banner (Honest redirection if user came from a roadmap module) */}
-      {isRoadmapModule && (
-        <div className="p-5 rounded-2xl bg-amber-950/20 border border-amber-800/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
-              <Info className="h-4 w-4 shrink-0" />
-              <span>
-                Roadmap Module Notice: #{currentModule.id} — {currentModule.name}
-              </span>
-            </div>
-            <p className="text-xs text-slate-300">
-              This module is scheduled on the development roadmap. MultimediaToolKit does not fake cloud execution.
-              You can review its architecture specs or use the operational tools below.
-            </p>
-          </div>
-          <Link
-            href={`/modules/${currentModule.slug}`}
-            className="px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:text-white hover:bg-amber-500/20 text-xs font-medium whitespace-nowrap transition-colors"
-          >
-            <span>View Architecture Specs</span>
-          </Link>
-        </div>
-      )}
-
-      {/* Studio Tabs */}
-      <div className="flex border-b border-slate-800 space-x-6">
-        <button
-          onClick={() => {
-            setActiveTab("storyboard");
-            setActiveJob(null);
-            setErrorMsg(null);
-          }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === "storyboard"
-              ? "border-crimson-500 text-crimson-400"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
-        >
-          <Wand2 className="h-4 w-4" />
-          <span>Idea-to-Storyboard Studio (Module #17)</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab("media-extract");
-            setActiveJob(null);
-            setErrorMsg(null);
-          }}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === "media-extract"
-              ? "border-crimson-500 text-crimson-400"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
-        >
-          <FileVideo className="h-4 w-4" />
-          <span>Media Extractor / Video → Audio (Module #06)</span>
-        </button>
-      </div>
-
-      {/* Error alert */}
-      {errorMsg && (
-        <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-300 text-sm flex items-center gap-3">
+      {error && (
+        <div className="p-4 bg-rose-950/40 border border-rose-800/60 text-rose-300 text-sm flex items-center gap-3">
           <AlertCircle className="h-5 w-5 text-rose-400 shrink-0" />
-          <span>{errorMsg}</span>
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Tab 1: Idea to Storyboard */}
-      {activeTab === "storyboard" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          {/* Form */}
-          <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-5">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-crimson-400" />
-              <span>Input Concept & Directorial Brief</span>
-            </h3>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                Creative Idea / Narrative Pitch
-              </label>
-              <textarea
-                rows={5}
-                value={concept}
-                onChange={(e) => setConcept(e.target.value)}
-                placeholder="Describe your creative concept, subjects, environment, and story beats..."
-                className="w-full p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500 transition-colors"
-              />
-              <p className="text-[11px] text-slate-500">
-                Minimum 3 descriptive words. The engine analyzes theme, tone, and pacing to construct distinct acts.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">Visual Style</label>
-                <select
-                  value={style}
-                  onChange={(e) => setStyle(e.target.value)}
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-crimson-500"
-                >
-                  <option value="Cinematic Sci-Fi">Cinematic Sci-Fi</option>
-                  <option value="Documentary Realism">Documentary Realism</option>
-                  <option value="Anime Cyberpunk">Anime Cyberpunk</option>
-                  <option value="Commercial 3D">Commercial 3D</option>
-                  <option value="Moody Film Noir">Moody Film Noir</option>
-                  <option value="Epic Fantasy">Epic Fantasy</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">Target Duration (sec)</label>
-                <input
-                  type="number"
-                  min={15}
-                  max={180}
-                  step={5}
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value))}
-                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-crimson-500"
-                />
-              </div>
-            </div>
-
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+        <div className="p-6 bg-slate-900/60 border border-slate-800 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="idea" className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+              Your idea
+            </label>
             <button
-              onClick={handleGenerateStoryboard}
-              disabled={Boolean(isSubmitting || activeJob?.status === "running")}
-              className="w-full py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-crimson-500/20 transition-all"
+              type="button"
+              onClick={() => setIdea(SAMPLE_IDEA)}
+              className="px-3 py-1.5 border border-crimson-500/60 text-crimson-300 hover:bg-crimson-500 hover:text-black text-xs font-semibold uppercase tracking-wider"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Submitting to Directorial Engine...</span>
-                </>
-              ) : (
-                <>
-                  <Wand2 className="h-4 w-4" />
-                  <span>Synthesize Multi-Scene Storyboard</span>
-                </>
-              )}
+              Try with a sample
             </button>
           </div>
-
-          {/* Storyboard Output Display */}
-          <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center justify-between">
-              <span>Storyboard Output</span>
-              {activeJob && (
-                <span
-                  className={`text-xs font-mono px-2.5 py-0.5 rounded-md ${
-                    activeJob.status === "succeeded"
-                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                      : activeJob.status === "failed"
-                      ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                      : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                  }`}
-                >
-                  {activeJob.status} ({activeJob.progress}%)
-                </span>
-              )}
-            </h3>
-
-            {!activeJob ? (
-              <div className="py-16 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                Submit an idea brief to generate and preview the structured scene breakdown.
-              </div>
-            ) : activeJob.status === "running" || activeJob.status === "queued" ? (
-              <div className="py-16 text-center space-y-3">
-                <Loader2 className="h-8 w-8 text-crimson-400 animate-spin mx-auto" />
-                <p className="text-sm font-medium text-slate-300">Directorial engine synthesizing scene structure...</p>
-                <p className="text-xs text-slate-500 font-mono">Job ID: {activeJob.id}</p>
-              </div>
-            ) : activeJob.status === "succeeded" ? (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="space-y-0.5">
-                    <span className="text-xs font-semibold text-emerald-400">
-                      Generation Complete ({storyboardData?.scene_count || 0} Scenes, {storyboardData?.actual_total_duration}s total)
-                    </span>
-                    <p className="text-[11px] text-slate-400 font-mono">
-                      {storyboardData?.model_engine || "MultimediaToolKit Storyboard Engine"}
-                    </p>
-                  </div>
-                  {activeJob.outputs && activeJob.outputs.length > 0 && (
-                    <a
-                      href={ApiClient.getDownloadUrl(activeJob.outputs[0].asset)}
-                      download
-                      className="px-3 py-1.5 rounded-lg bg-crimson-500 hover:bg-crimson-600 text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Download JSON</span>
-                    </a>
-                  )}
-                </div>
-
-                {/* Render scenes preview */}
-                <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
-                  {storyboardData?.scenes?.map((scene: any, idx: number) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-2.5 text-xs"
-                    >
-                      <div className="flex items-center justify-between border-b border-slate-800/60 pb-2">
-                        <span className="font-bold text-crimson-400 text-sm">{scene.title}</span>
-                        <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                          {scene.duration_seconds}s
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
-                          <Compass className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                          <span>Narrative Purpose:</span>
-                        </p>
-                        <p className="text-slate-300 pl-5">{scene.narrative_purpose}</p>
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
-                          <Camera className="h-3.5 w-3.5 text-crimson-400 shrink-0" />
-                          <span>Visual Action & Composition:</span>
-                        </p>
-                        <p className="text-slate-300 pl-5">{scene.visual_action}</p>
-                        <p className="text-slate-400 text-[11px] pl-5 italic font-mono">{scene.composition}</p>
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5">
-                          <Music className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-                          <span>Sound Design & VO:</span>
-                        </p>
-                        <p className="text-slate-400 text-[11px] pl-5">
-                          <strong className="text-slate-300">Cue:</strong> {scene.audio_cue}
-                        </p>
-                        <p className="text-amber-200 text-xs pl-5 bg-slate-900/60 p-2 rounded-lg border border-slate-800/80">
-                          {scene.voiceover_script}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 space-y-1">
-                <span className="font-semibold block text-rose-400">Execution Error:</span>
-                <p>{activeJob.error_message || "Unknown error during storyboard synthesis."}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Tab 2: Media Extractor / Video to Audio */}
-      {activeTab === "media-extract" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-5">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <FileVideo className="h-4 w-4 text-crimson-400" />
-              <span>Upload Video for FFmpeg Audio Extraction</span>
-            </h3>
-
-            <div className="border-2 border-dashed border-slate-800 rounded-2xl p-6 text-center hover:border-slate-700 transition-colors">
+          <textarea
+            id="idea"
+            rows={5}
+            value={idea}
+            onChange={(e) => setIdea(e.target.value)}
+            placeholder="e.g. A short video about our college library: early morning, students studying, a quiet ending."
+            className="w-full p-3.5 bg-slate-950 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-crimson-500"
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="style" className="text-xs font-semibold text-slate-300">
+                Look and feel
+              </label>
+              <select
+                id="style"
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+                className="w-full p-2.5 bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-crimson-500"
+              >
+                {STYLES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="duration" className="text-xs font-semibold text-slate-300">
+                Length (seconds)
+              </label>
               <input
-                type="file"
-                id="file-upload"
-                onChange={handleFileUpload}
-                accept="video/*,audio/*,.mp4,.mov,.mkv,.avi,.webm"
-                className="hidden"
+                id="duration"
+                type="number"
+                min={15}
+                max={180}
+                step={5}
+                value={duration}
+                onChange={(e) => setDuration(Number(e.target.value))}
+                className="w-full p-2.5 bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-crimson-500"
               />
-              <label htmlFor="file-upload" className="cursor-pointer space-y-3 block">
-                <Upload className="h-8 w-8 text-crimson-400 mx-auto" />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-slate-200">
-                    {uploading
-                      ? "Uploading and validating media file..."
-                      : selectedFile
-                      ? selectedFile.name
-                      : "Click to select video file"}
-                  </p>
-                  <p className="text-xs text-slate-500">Supports MP4, MOV, MKV, AVI, WEBM (Max 100MB)</p>
-                </div>
-              </label>
             </div>
-
-            {uploadedAsset && (
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5">
-                <div className="flex justify-between text-slate-300">
-                  <span>File registered:</span>
-                  <span className="font-mono text-white font-medium">{uploadedAsset.filename}</span>
-                </div>
-                <div className="flex justify-between text-slate-400">
-                  <span>File size:</span>
-                  <span className="font-mono text-slate-300">{(uploadedAsset.size / 1024).toFixed(1)} KB</span>
-                </div>
-                <div className="flex justify-between text-slate-400">
-                  <span>Asset ID:</span>
-                  <span className="font-mono text-slate-500">{uploadedAsset.id.slice(0, 12)}...</span>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={handleExtractAudio}
-              disabled={Boolean(!uploadedAsset || uploading || isSubmitting || activeJob?.status === "running")}
-              className="w-full py-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-crimson-500/20 transition-all"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Submitting extraction task...</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  <span>Extract Lossless MP3 Audio</span>
-                </>
-              )}
-            </button>
           </div>
+          <button
+            onClick={makePlan}
+            disabled={busy}
+            className="w-full py-3 bg-crimson-600 hover:bg-crimson-700 disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+            <span>{busy ? "Planning your scenes…" : "Make my plan"}</span>
+          </button>
+          <p className="text-xs text-slate-500">
+            Want the sound from a video instead?{" "}
+            <Link href="/convert/video_to_audio" className="text-crimson-300 hover:text-white underline">
+              Use Video to MP3
+            </Link>
+            .
+          </p>
+        </div>
 
-          {/* Result view */}
-          <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center justify-between">
-              <span>Extraction Status & Download</span>
-              {activeJob && (
-                <span
-                  className={`text-xs font-mono px-2.5 py-0.5 rounded-md ${
-                    activeJob.status === "succeeded"
-                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                      : activeJob.status === "failed"
-                      ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                      : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                  }`}
-                >
-                  {activeJob.status} ({activeJob.progress}%)
+        <div className="p-6 bg-slate-900/60 border border-slate-800 space-y-4">
+          <h2 className="text-base font-bold text-white">Your plan</h2>
+          {!job && (
+            <p className="py-16 text-center text-sm text-slate-500 border border-dashed border-slate-800">
+              Your scenes will appear here.
+            </p>
+          )}
+          {job && (job.status === "queued" || job.status === "running") && (
+            <div className="py-16 text-center space-y-3">
+              <Loader2 className="h-8 w-8 text-crimson-400 animate-spin mx-auto" />
+              <p className="text-sm text-slate-300">Planning your scenes…</p>
+            </div>
+          )}
+          {job?.status === "failed" && (
+            <p className="p-4 bg-rose-950/40 border border-rose-800/60 text-sm text-rose-300">
+              {job.error_message || "Something went wrong. Please try again."}
+            </p>
+          )}
+          {job?.status === "succeeded" && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 p-3 bg-slate-950 border border-slate-800">
+                <span className="text-sm text-emerald-300">
+                  {plan?.scene_count || 0} scenes · {plan?.actual_total_duration ?? duration} s
                 </span>
-              )}
-            </h3>
-
-            {!activeJob ? (
-              <div className="py-16 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                Upload a video and start extraction to preview the result.
-              </div>
-            ) : activeJob.status === "running" || activeJob.status === "queued" ? (
-              <div className="py-16 text-center space-y-3">
-                <Loader2 className="h-8 w-8 text-amber-400 animate-spin mx-auto" />
-                <p className="text-sm font-medium text-slate-300">FFmpeg worker extracting audio track...</p>
-                <p className="text-xs text-slate-500 font-mono">Job ID: {activeJob.id}</p>
-              </div>
-            ) : activeJob.status === "succeeded" ? (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-800/60 space-y-2">
-                  <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                    <CheckCircle className="h-4 w-4" />
-                    <span>Audio Track Extracted Successfully</span>
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    Audio stream separated via native FFmpeg and persisted into project storage.
-                  </p>
-                </div>
-
-                {activeJob.outputs && activeJob.outputs.length > 0 && (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-0.5">
-                        <span className="text-sm font-medium text-white">
-                          {activeJob.outputs[0].asset?.filename || "extracted_audio.mp3"}
-                        </span>
-                        <p className="text-xs text-slate-500 font-mono">
-                          Format: {activeJob.outputs[0].asset?.media_type || "audio/mpeg"} • Size:{" "}
-                          {activeJob.outputs[0].asset?.size
-                            ? `${(activeJob.outputs[0].asset.size / 1024).toFixed(1)} KB`
-                            : "Available"}
-                        </p>
-                      </div>
-
-                      <a
-                        href={ApiClient.getDownloadUrl(activeJob.outputs[0].asset)}
-                        download
-                        className="px-4 py-2 rounded-xl bg-crimson-500 hover:bg-crimson-600 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
-                      >
-                        <Download className="h-4 w-4" />
-                        <span>Download MP3</span>
-                      </a>
-                    </div>
-
-                    {/* Integrated In-Browser Audio Player */}
-                    <div className="pt-2 border-t border-slate-800/80">
-                      <p className="text-[11px] text-slate-400 mb-1.5 font-medium">In-Browser Audio Preview:</p>
-                      <audio
-                        controls
-                        className="w-full h-10 rounded-lg bg-slate-900"
-                        src={ApiClient.getDownloadUrl(activeJob.outputs[0].asset)}
-                      />
-                    </div>
-                  </div>
+                {job.outputs?.[0]?.asset && (
+                  <a
+                    href={ApiClient.getDownloadUrl(job.outputs[0].asset)}
+                    download
+                    className="px-3 py-1.5 bg-crimson-500 hover:bg-crimson-600 text-white text-xs font-medium flex items-center gap-1.5"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download plan
+                  </a>
                 )}
               </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 space-y-1">
-                <span className="font-semibold block text-rose-400">Extraction Error:</span>
-                <p>{activeJob.error_message || "Extraction task failed."}</p>
-                <p className="text-[11px] text-slate-400">
-                  Ensure the video contains a valid audio track and FFmpeg is accessible.
-                </p>
+              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                {plan?.scenes?.map((scene: any, i: number) => (
+                  <div key={i} className="p-4 bg-slate-950/80 border border-slate-800/80 space-y-2 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-crimson-400">{scene.title}</span>
+                      <span className="font-mono text-xs text-slate-400">{scene.duration_seconds} s</span>
+                    </div>
+                    <p className="text-slate-300 flex gap-2">
+                      <Camera className="h-4 w-4 text-crimson-400 shrink-0 mt-0.5" />
+                      {scene.visual_action}
+                    </p>
+                    <p className="text-slate-300 flex gap-2">
+                      <Mic className="h-4 w-4 text-crimson-400 shrink-0 mt-0.5" />
+                      {scene.voiceover_script}
+                    </p>
+                  </div>
+                ))}
               </div>
-            )}
-          </div>
+              <Link href="/convert/text_to_video" className="inline-flex items-center gap-1.5 text-sm text-crimson-300 hover:text-white">
+                Turn a script into a video <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          )}
         </div>
+      </div>
+      {accountPrompt && (
+        <AccountPrompt message={accountPrompt} onClose={() => setAccountPrompt(null)} onDone={() => setAccountPrompt(null)} />
       )}
     </div>
-  );
-}
-
-export default function WorkspaceStudioPage() {
-  return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading Creation Studio...</div>}>
-      <WorkspaceStudioContent />
-    </Suspense>
   );
 }

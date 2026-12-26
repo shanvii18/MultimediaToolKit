@@ -17,6 +17,13 @@ const apiTarget = (process.env.API_PROXY_TARGET || process.env.NEXT_PUBLIC_API_U
 const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
+  async redirects() {
+    // The old "Modules" catalogue was replaced by the Convert pages.
+    return [
+      { source: "/modules", destination: "/convert", permanent: true },
+      { source: "/modules/:path*", destination: "/convert", permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${apiTarget}/api/:path*` },

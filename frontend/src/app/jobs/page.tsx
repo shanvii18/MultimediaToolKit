@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Activity, AlertCircle, CheckCircle2, Clock, Download, Loader2, RefreshCw, Repeat } from "lucide-react";
-import { ApiClient, describeError } from "@/services/apiClient";
+import { ApiClient, ApiError, describeError } from "@/services/apiClient";
+import { SignInNotice } from "@/components/auth/SignInNotice";
 import { Conversion, Job } from "@/types";
 import { formatBytes } from "@/components/convert/ConvertUi";
 
@@ -28,26 +29,30 @@ export default function ConversionHistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [signedOut, setSignedOut] = useState(false);
 
   const fetchJobs = useCallback(async () => {
     try {
       setJobs(await ApiClient.listJobs());
       setError(null);
+      setSignedOut(false);
     } catch (err: any) {
-      setError(describeError(err));
+      if (err instanceof ApiError && err.status === 401) setSignedOut(true);
+      else setError(describeError(err));
     } finally {
       setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
+    if (signedOut) return;
     fetchJobs();
     ApiClient.listConversions()
       .then((all: Conversion[]) => setTitles(Object.fromEntries(all.map((c) => [c.id, c.title]))))
       .catch(() => undefined);
     const interval = setInterval(fetchJobs, 4000);
     return () => clearInterval(interval);
-  }, [fetchJobs]);
+  }, [fetchJobs, signedOut]);
 
   const visible = useMemo(() => {
     const list = jobs || [];
@@ -65,6 +70,17 @@ export default function ConversionHistoryPage() {
       failed: list.filter((j) => j.status === "failed").length,
     };
   }, [jobs]);
+
+  if (signedOut) {
+    return (
+      <div className="p-4 sm:p-8">
+        <SignInNotice
+          title="Sign in to see your history"
+          text="Your past conversions and their files are saved to your account. Sign in, or try a conversion first: it creates a free guest session."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">

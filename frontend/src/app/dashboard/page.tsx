@@ -13,7 +13,7 @@ import {
   FileText,
   Upload,
 } from "lucide-react";
-import { TOOLKIT_MODULES } from "@/services/modulesCatalog";
+import { POPULAR_TASKS } from "@/components/landing/conversions";
 import { ApiClient } from "@/services/apiClient";
 import { Project, Job } from "@/types";
 
@@ -38,8 +38,6 @@ export default function DashboardPage() {
     loadData();
   }, []);
 
-  const operationalModules = TOOLKIT_MODULES.filter((m) => m.status === "operational");
-
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-10">
       {/* Hero Welcome banner */}
@@ -58,62 +56,50 @@ export default function DashboardPage() {
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <Link
-              href="/workspace"
+              href="/convert"
               className="px-5 py-2.5 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white font-medium text-sm flex items-center gap-2 shadow-lg shadow-crimson-500/25 transition-all"
             >
               <span>Start converting</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              href="/modules"
+              href="/convert#all"
               className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm flex items-center gap-2 transition-all"
             >
-              <span>View All 20 Modules</span>
+              <span>See all tools</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Quick Access to Operational Modules */}
+      {/* Popular tools */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-white">Featured Operational Modules</h2>
-            <p className="text-xs text-slate-400">Core capabilities deployed and ready for immediate execution</p>
+            <h2 className="text-xl font-bold text-white">Popular tools</h2>
+            <p className="text-xs text-slate-400">The conversions people use most</p>
           </div>
-          <Link href="/modules" className="text-xs text-crimson-400 hover:text-crimson-300 flex items-center gap-1">
-            <span>Explore full catalog</span>
+          <Link href="/convert#all" className="text-xs text-crimson-400 hover:text-crimson-300 flex items-center gap-1">
+            <span>See all tools</span>
             <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {operationalModules.map((module) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {POPULAR_TASKS.map((task) => (
             <Link
-              key={module.id}
-              href={module.route || `/workspace?tool=${module.slug}`}
+              key={task.id}
+              href={`/convert/${task.id}`}
               className="group p-5 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-crimson-500/40 hover:bg-slate-800/60 transition-all duration-200 flex flex-col justify-between"
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-crimson-400 font-semibold">#{module.id}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    Live
-                  </span>
-                </div>
+              <div className="space-y-2">
                 <h3 className="font-semibold text-white group-hover:text-crimson-400 transition-colors text-sm">
-                  {module.name}
+                  {task.label}
                 </h3>
-                <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">{module.description}</p>
+                <p className="text-xs text-slate-400 leading-relaxed">{task.hint}</p>
               </div>
-              <div className="pt-4 flex items-center text-xs text-crimson-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                <span>
-                  {module.slug === "project-workspace-media-library"
-                    ? "Open Projects"
-                    : module.slug === "job-monitor-export-center"
-                    ? "Open Monitor"
-                    : "Launch Studio"}
-                </span>
+              <div className="pt-4 flex items-center text-xs text-crimson-400 font-medium">
+                <span>Open</span>
                 <ArrowRight className="h-3.5 w-3.5 ml-1" />
               </div>
             </Link>
@@ -128,7 +114,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FolderKanban className="h-5 w-5 text-crimson-400" />
-              <h3 className="font-bold text-white text-base">Projects & Workspaces</h3>
+              <h3 className="font-bold text-white text-base">Library</h3>
             </div>
             <Link href="/projects" className="text-xs text-slate-400 hover:text-white">
               View all
@@ -144,7 +130,7 @@ export default function DashboardPage() {
                 href="/projects"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-crimson-500/10 border border-crimson-500/30 text-crimson-400 text-xs"
               >
-                Create initial project
+                Create a project
               </Link>
             </div>
           ) : (
@@ -173,10 +159,10 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Activity className="h-5 w-5 text-amber-400" />
-              <h3 className="font-bold text-white text-base">Job Monitor & Tasks</h3>
+              <h3 className="font-bold text-white text-base">Recent conversions</h3>
             </div>
             <Link href="/jobs" className="text-xs text-slate-400 hover:text-white">
-              View monitor
+              View history
             </Link>
           </div>
 
@@ -184,12 +170,12 @@ export default function DashboardPage() {
             <div className="py-8 text-center text-xs text-slate-500">Loading recent tasks...</div>
           ) : recentJobs.length === 0 ? (
             <div className="py-8 text-center space-y-3">
-              <p className="text-xs text-slate-400">No background jobs executed yet.</p>
+              <p className="text-xs text-slate-400">No conversions yet.</p>
               <Link
-                href="/workspace"
+                href="/convert"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs"
               >
-                Run first task
+                Start converting
               </Link>
             </div>
           ) : (
