@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     SMTP_STARTTLS: bool = True
     SMTP_FROM: str = "MultimediaToolKit <no-reply@localhost>"
 
+    # ---- Guests (try without an account; see app/services/guests.py, D59) ----
+    GUEST_MAX_CONVERSIONS: int = 3  # in total per guest account; then sign-up is required
+    GUEST_IP_DAILY_LIMIT: int = 10  # guest conversions per IP per rolling 24 h (cookie clearing, shared Wi-Fi)
+    GUEST_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    GUEST_MAX_MEDIA_SECONDS: int = 60
+    GUEST_RETENTION_HOURS: int = 24  # guest files and jobs are deleted after this; the account row is kept
+    GUEST_ACCOUNTS_PER_IP_PER_HOUR: int = 20
+
     # ---- Keep-alive (free hosting sleeps after 15 idle minutes; see app/core/keepalive.py, D58) ----
     # Ping this public base URL's /health from inside the app. Empty = use RENDER_EXTERNAL_URL (set by
     # Render itself); both empty (local dev, tests, Docker) = off.

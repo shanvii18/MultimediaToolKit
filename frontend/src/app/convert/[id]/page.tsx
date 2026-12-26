@@ -13,7 +13,9 @@ import {
   Play,
   Upload,
 } from "lucide-react";
-import { ApiClient, cachedConversions, describeError } from "@/services/apiClient";
+import { ApiClient, ApiError, cachedConversions, describeError } from "@/services/apiClient";
+import { isAccountless, useMe } from "@/services/session";
+import { AccountPrompt } from "@/components/auth/AccountPrompt";
 import { Asset, Conversion, ConversionParam, Job } from "@/types";
 import { FormatIcon, StatusBadge, formatBytes, KindBadge } from "@/components/convert/ConvertUi";
 
@@ -67,6 +69,10 @@ export default function ConversionWorkspacePage() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const me = useMe();
+  const accountless = isAccountless(me);
+  // Sign-up offered in place (D59): the message, and what to do once they have an account.
+  const [accountPrompt, setAccountPrompt] = useState<string | null>(null);
 
   // Show the form at once from the saved catalogue (no wait on a sleeping server), then swap in the live
   // engine status. The user's chosen mode and typed values survive the swap.
@@ -158,8 +164,26 @@ export default function ConversionWorkspacePage() {
     setFile(f);
   };
 
+  useEffect(() => {
+    if (!conversion || !accountless) return;
+    const current = conversion.modes.find((m) => m.id === modeId);
+    if (current && current.kind === "ai_provider") {
+      const fast = conversion.modes.find((m) => m.kind !== "ai_provider" && runnable(m.status));
+      if (fast) setModeId(fast.id);
+    }
+  }, [conversion, accountless, modeId]);
+
+  const isVideoTool = !!conversion && (conversion.source === "video" || conversion.target === "video");
+  const needsAccountFor = (m?: { kind: string } | null) => accountless && (isVideoTool || m?.kind === "ai_provider");
+
   const submit = async (fresh = false) => {
     if (!conversion || !mode) return;
+    if (needsAccountFor(mode)) {
+      setAccountPrompt(
+        isVideoTool ? "Video tools need a free account." : "AI modes need a free account. Fast modes work without one.",
+      );
+      return;
+    }
     setError(null);
     setJob(null);
     setFinishedAt(null);
@@ -170,6 +194,7 @@ export default function ConversionWorkspacePage() {
     setSubmitting(true);
     setStartedAt(Date.now());
     try {
+      await ApiClient.ensureSession(); // no account yet: a private guest session with a few free conversions
       const inputIds: string[] = [];
       if (file && allowsFile) {
         const asset = await ApiClient.uploadMedia(file);
@@ -181,8 +206,12 @@ export default function ConversionWorkspacePage() {
         payload[p.name] = values[p.name];
       });
       setJob(await ApiClient.createJob(conversion.id, inputIds, payload, undefined, { fresh }));
+      if (accountless) window.dispatchEvent(new CustomEvent("mtk:signed-in")); // refresh "N free left"
     } catch (e: any) {
-      setError(describeError(e));
+      if (e instanceof ApiError && e.needsAccount) {
+        setStartedAt(null);
+        setAccountPrompt(e.message);
+      } else setError(describeError(e));
     } finally {
       setSubmitting(false);
     }
@@ -223,6 +252,19 @@ export default function ConversionWorkspacePage() {
         <p className="text-sm text-slate-400">{conversion.description}</p>
       </div>
 
+      {accountless && isVideoTool && (
+        <div className="p-4 border border-crimson-500/40 bg-crimson-500/5 text-sm text-slate-200 flex flex-wrap items-center gap-3">
+          <span className="flex-1">Video tools need a free account. Everything else works without one.</span>
+          <button
+            type="button"
+            onClick={() => setAccountPrompt("Video tools need a free account.")}
+            className="px-4 py-2 bg-crimson-600 hover:bg-crimson-700 text-white text-xs font-semibold uppercase tracking-wider"
+          >
+            Sign up free
+          </button>
+        </div>
+      )}
+
       {conversion.status === "coming_soon" && (
         <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 text-sm">
           This conversion is coming soon. It is not implemented yet, so it cannot be run.
@@ -255,7 +297,13 @@ export default function ConversionWorkspacePage() {
                         <span className="text-sm font-medium text-white">{m.label}</span>
                         <span className="flex items-center gap-1.5">
                           <KindBadge kind={m.kind} />
-                          <StatusBadge status={m.status} reason={m.reason} />
+                          {needsAccountFor(m) && !isVideoTool ? (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 border border-crimson-500/40 text-crimson-300">
+                              Sign up to use
+                            </span>
+                          ) : (
+                            <StatusBadge status={m.status} reason={m.reason} />
+                          )}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400 mt-1">{m.description}</p>
@@ -396,6 +444,13 @@ export default function ConversionWorkspacePage() {
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             <span>{running ? "Processing…" : `Run ${conversion.title}`}</span>
           </button>
+          {accountless && !isVideoTool && (
+            <p className="text-[11px] text-slate-500 text-center" data-testid="guest-note">
+              {me?.role === "guest"
+                ? `${Math.max(0, (me.guest?.limit ?? 3) - (me.guest?.used ?? 0))} of ${me.guest?.limit ?? 3} free conversions left without an account.`
+                : "No account needed: 3 free conversions. Files are private and deleted after 24 hours."}
+            </p>
+          )}
         </div>
 
         {/* ---------------- Job progress & outputs ---------------- */}
@@ -458,6 +513,16 @@ export default function ConversionWorkspacePage() {
           )}
         </div>
       </div>
+      {accountPrompt && (
+        <AccountPrompt
+          message={accountPrompt}
+          onClose={() => setAccountPrompt(null)}
+          onDone={() => {
+            setAccountPrompt(null);
+            setError(null);
+          }}
+        />
+      )}
     </div>
   );
 }

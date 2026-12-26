@@ -1,7 +1,7 @@
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -15,7 +15,7 @@ from app.core.security import verify_download_signature
 from app.engines.registry import get_spec, list_conversions, validate_job_request
 from app.models.entities import Asset, Job, JobOutput, Project, User
 from app.schemas.schemas import AssetResponse, JobCreate, JobResponse, ProjectCreate, ProjectResponse
-from app.services import result_cache
+from app.services import guests, result_cache
 from app.services.job_queue import notify_new_job
 from app.services.storage_service import storage_service
 
@@ -47,9 +47,19 @@ def _get_owned_asset(db: Session, asset_id: str, user: User) -> Asset:
 
 # ---------------- Current user ----------------
 @router.get("/me")
-def me(user: User = Depends(get_current_user)) -> dict[str, str]:
-    """Who am I? Used by the frontend to validate the session and show the signed-in user."""
-    return {"id": user.id, "email": user.email, "role": user.role, "auth_mode": settings.effective_auth_mode}
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Who am I? Used by the frontend to validate the session and show the signed-in user.
+
+    Guests (role "guest") also get ``guest``: conversions used and the limit."""
+    out: dict[str, Any] = {
+        "id": user.id,
+        "email": "" if guests.is_guest(user) else user.email,
+        "role": user.role,
+        "auth_mode": settings.effective_auth_mode,
+    }
+    if guests.is_guest(user):
+        out["guest"] = guests.usage(db, user)
+    return out
 
 
 # ---------------- Projects ----------------
@@ -57,6 +67,8 @@ def me(user: User = Depends(get_current_user)) -> dict[str, str]:
 def create_project(
     payload: ProjectCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ) -> Project:
+    if guests.is_guest(user):
+        raise guests.GuestPolicyError("guest_account_needed", "Sign up free to create projects.")
     project = Project(title=payload.title.strip(), description=payload.description, owner_id=user.id)
     db.add(project)
     db.commit()
@@ -98,6 +110,7 @@ def upload_media(
     """Upload one file (allow-listed extension, size-capped) and register it as the caller's asset."""
     if not file or not file.filename:
         raise HTTPException(status_code=400, detail="No file uploaded or filename is empty.")
+    guests.check_upload(user, file.filename, file.size)
 
     if project_id:
         proj = db.query(Project).filter(Project.id == project_id).first()
@@ -109,6 +122,9 @@ def upload_media(
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve)) from ve
 
+    if guests.is_guest(user) and size > settings.GUEST_MAX_UPLOAD_BYTES:
+        storage_service.delete(storage_key)  # no Content-Length was sent: the size is only known now
+        guests.check_upload(user, file.filename, size)
     safe_filename = os.path.basename(file.filename)
     asset = Asset(
         project_id=project_id,
@@ -240,6 +256,7 @@ def conversions() -> list[dict[str, Any]]:
 @router.post("/jobs", response_model=JobResponse)
 def create_job(
     payload: JobCreate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
@@ -282,6 +299,13 @@ def create_job(
     spec = get_spec(payload.tool)
     if spec is None:
         raise HTTPException(status_code=400, detail=f"Unknown conversion '{payload.tool}'.")
+    guest_ip_hash = None
+    if guests.is_guest(user):
+        from app.api.v1.auth import client_ip
+
+        guest_ip_hash = guests.check_job(
+            db, user, spec, (payload.params_json or {}).get("mode"), inputs, client_ip(request)
+        )
     try:
         cleaned_params = validate_job_request(spec, payload.params_json or {}, inputs)
     except NotImplementedError as e:
@@ -300,6 +324,7 @@ def create_job(
         status="queued",
         progress=0,
         idempotency_key=key,
+        client_ip_hash=guest_ip_hash,
     )
     if settings.result_cache_enabled:
         job.cache_key = result_cache.cache_key(user.id, job.tool, cleaned_params, [a.checksum for a in inputs])

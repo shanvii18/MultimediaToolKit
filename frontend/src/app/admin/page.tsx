@@ -74,6 +74,23 @@ export default function AdminPage() {
         </div>
       )}
 
+      {stats && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Visitors</h2>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {tile("Unique visitors (all time)", stats.visitors_total)}
+            {tile("Visitors, last 30 days", stats.visitors_30d)}
+            {tile("Visitors, last 24 h", stats.visitors_24h)}
+            {tile("People who converted", stats.people_who_converted)}
+            {tile("Guest accounts", stats.guest_accounts)}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Visitors are unique browsers (anonymous id), not verified people: one person on two devices counts twice.
+            Bots are not counted. Counting started with this release.
+          </p>
+        </div>
+      )}
+
       {users.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-800">
           <table className="w-full text-sm">

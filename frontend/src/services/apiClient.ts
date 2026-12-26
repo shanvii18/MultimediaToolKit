@@ -34,6 +34,8 @@ export interface Me {
   email: string;
   role: string;
   auth_mode: "access_key" | "dev_open";
+  /** Only for guests (role "guest"): free conversions used and the limit. */
+  guest?: { used: number; limit: number };
 }
 
 export interface AuthSession {
@@ -59,6 +61,12 @@ export interface AdminStats {
   admins: number;
   active_sessions: number;
   jobs_by_status: Record<string, number>;
+  /** Unique browsers, not verified people (D59). */
+  visitors_total: number;
+  visitors_30d: number;
+  visitors_24h: number;
+  people_who_converted: number;
+  guest_accounts: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -92,6 +100,24 @@ function setAccess(session: AuthSession): void {
 function clearAccess(): void {
   accessToken = null;
   accessExpiresAt = 0;
+}
+
+// Anonymous visitor id (random, stays in this browser): counts unique visitors, holds no personal data.
+const VISITOR_KEY = "mtk_visitor";
+const VISIT_SENT_KEY = "mtk_visit_sent";
+
+function visitorId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    let id = window.localStorage.getItem(VISITOR_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      window.localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch (_) {
+    return null;
+  }
 }
 
 /** New access token from the refresh cookie. One request at a time, shared by every caller. */
@@ -146,7 +172,7 @@ if (typeof window !== "undefined") {
 }
 
 /** Fired when the API answers 401 so the shell can send the user to the sign-in page. */
-function notifyUnauthorized(): void {
+function notifyUnauthorizedListeners(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mtk:unauthorized"));
 }
 
@@ -172,11 +198,18 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   kind: ApiErrorKind;
   status?: number;
-  constructor(message: string, kind: ApiErrorKind, status?: number) {
+  /** Stable machine code from the API, e.g. "guest_limit" (error.reason in the body). */
+  reason?: string;
+  constructor(message: string, kind: ApiErrorKind, status?: number, reason?: string) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
+    this.reason = reason;
+  }
+  /** A guest asked for something that needs an account (limit used up, video tool, AI mode, large file). */
+  get needsAccount(): boolean {
+    return (this.reason || "").startsWith("guest_");
   }
   /** Transient problems that are safe to retry for idempotent requests. */
   get transient(): boolean {
@@ -219,6 +252,8 @@ interface RequestOpts extends RequestInit {
   /** Retry transient failures with exponential backoff (default: GET/HEAD only). */
   retry?: boolean;
   timeoutMs?: number;
+  /** Do not raise the "please sign in" banner on 401 (e.g. checking who is visiting). */
+  silentAuth?: boolean;
 }
 
 async function fetchOnce(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -237,17 +272,19 @@ async function fetchOnce(url: string, init: RequestInit, timeoutMs: number): Pro
 async function toApiError(res: Response): Promise<ApiError> {
   const isJson = (res.headers.get("content-type") || "").includes("application/json");
   let detail = "";
+  let reason: string | undefined;
   if (isJson) {
     try {
       const body = await res.json();
       detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? body);
+      reason = typeof body?.error?.reason === "string" ? body.error.reason : undefined;
     } catch (_) {}
   }
   if (res.status === 401) return new ApiError(detail || "Please sign in to continue.", "auth", 401);
   if (res.status === 429) return new ApiError(detail || "Too many requests. Please wait a moment.", "rate_limited", 429);
   if ([502, 503, 504].includes(res.status) && !isJson) return new ApiError("Server is starting.", "waking", res.status);
   if (res.status >= 500) return new ApiError(detail || `Server error (${res.status}).`, "server", res.status);
-  return new ApiError(detail || `Request failed (${res.status}).`, "client", res.status);
+  return new ApiError(detail || `Request failed (${res.status}).`, "client", res.status, reason);
 }
 
 async function sendWithRetry(url: string, init: RequestInit, retry: boolean, timeoutMs: number): Promise<Response> {
@@ -285,7 +322,14 @@ function newIdempotencyKey(): string {
  * Send with the current access token. On 401 the token is refreshed once and the request repeated;
  * only if that fails is the user asked to sign in again.
  */
-async function sendAuthed(url: string, init: RequestInit, retry: boolean, timeoutMs: number): Promise<Response> {
+async function sendAuthed(
+  url: string,
+  init: RequestInit,
+  retry: boolean,
+  timeoutMs: number,
+  silentAuth = false,
+): Promise<Response> {
+  const notifyUnauthorized = silentAuth ? () => undefined : notifyUnauthorizedListeners;
   const send = async () =>
     sendWithRetry(url, { ...init, headers: { ...(await authHeaders()), ...((init.headers as Record<string, string>) || {}) } }, retry, timeoutMs);
   try {
@@ -307,13 +351,14 @@ async function sendAuthed(url: string, init: RequestInit, retry: boolean, timeou
 
 export class ApiClient {
   private static async request<T>(endpoint: string, options: RequestOpts = {}): Promise<T> {
-    const { retry, timeoutMs, ...init } = options;
+    const { retry, timeoutMs, silentAuth, ...init } = options;
     const method = (init.method || "GET").toUpperCase();
     const res = await sendAuthed(
       `${API_BASE}${endpoint}`,
       init,
       retry ?? (method === "GET" || method === "HEAD"),
       timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      silentAuth,
     );
     if (res.status === 204) return undefined as T;
     return res.json() as Promise<T>;
@@ -326,9 +371,12 @@ export class ApiClient {
 
   // Accounts: public email + password sign-up / sign-in (refresh cookie is set by the API)
   private static async startSession(path: string, email: string, password: string): Promise<AuthSession> {
+    // From a guest session the token goes along, so the API keeps the guest's conversions (same account).
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const res = await sendWithRetry(
       `${API_BASE}${path}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) },
+      { method: "POST", headers, body: JSON.stringify({ email, password }) },
       false,
       DEFAULT_TIMEOUT_MS,
     );
@@ -370,6 +418,55 @@ export class ApiClient {
 
   static isSignedIn(): boolean {
     return !!accessToken || hasSessionCookie();
+  }
+
+  /** Try the site without an account: a private guest session with a few free conversions. */
+  static async startGuest(): Promise<AuthSession> {
+    const res = await sendWithRetry(
+      `${API_BASE}/api/v1/auth/guest`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visitor_id: visitorId() }),
+      },
+      true,
+      DEFAULT_TIMEOUT_MS,
+    );
+    const session = (await res.json()) as AuthSession;
+    setAccess(session);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mtk:signed-in"));
+    return session;
+  }
+
+  /** Make sure requests carry a session: the existing one, or a new guest session. */
+  static async ensureSession(): Promise<void> {
+    if (accessToken || (hasSessionCookie() && (await refreshAccess()))) return;
+    await this.startGuest();
+  }
+
+  /** Count this browser's visit (once per browser session; anonymous id, bots are ignored by the API). */
+  static async recordVisit(): Promise<void> {
+    if (typeof window === "undefined") return;
+    try {
+      if (window.sessionStorage.getItem(VISIT_SENT_KEY)) return;
+      window.sessionStorage.setItem(VISIT_SENT_KEY, "1");
+    } catch (_) {}
+    const id = visitorId();
+    if (!id) return;
+    try {
+      await sendWithRetry(
+        `${API_BASE}/api/v1/visits`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+          body: JSON.stringify({ visitor_id: id }),
+        },
+        true,
+        DEFAULT_TIMEOUT_MS,
+      );
+    } catch (_) {
+      // counting must never disturb the visitor
+    }
   }
 
   static async forgotPassword(email: string): Promise<{ detail: string }> {
@@ -421,8 +518,8 @@ export class ApiClient {
     return this.request<AdminStats>("/api/v1/admin/stats");
   }
 
-  static async getMe(): Promise<Me> {
-    return this.request<Me>("/api/v1/me");
+  static async getMe(silentAuth = false): Promise<Me> {
+    return this.request<Me>("/api/v1/me", { silentAuth });
   }
 
   // Health

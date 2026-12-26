@@ -25,6 +25,36 @@ test("sign up, run a conversion, download the result, sign out", async ({ page }
   await expect(page.getByTitle("Sign out")).toHaveCount(0);
 });
 
+test("a visitor converts without an account, hits the free limit, signs up and keeps their work", async ({ page }) => {
+  await page.goto("/convert/text_to_image");
+  await expect(page.getByTestId("guest-note")).toContainText("3 free conversions");
+  const box = page.getByPlaceholder("Type or paste text…");
+  for (const [i, left] of [[1, "2 free left"], [2, "1 free left"], [3, "0 free left"]] as const) {
+    await box.fill(`Guest try ${i}`);
+    await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+    await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("guest-left")).toContainText(left);
+  }
+
+  await box.fill("Fourth try needs an account");
+  await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Create a free account");
+  await expect(box).toHaveValue("Fourth try needs an account"); // nothing the visitor typed is lost
+
+  await dialog.getByLabel("Email").fill(uniqueEmail("guest"));
+  await dialog.getByLabel("Password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: /Sign up and continue/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTitle("Sign out")).toBeVisible();
+  await expect(box).toHaveValue("Fourth try needs an account");
+  await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+  await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
+
+  await page.goto("/jobs"); // the three guest conversions stayed with the new account
+  await expect(page.getByText(/Text → Image|text_to_image/).first()).toBeVisible();
+});
+
 test("upload an image and extract its text (OCR)", async ({ page }) => {
   await signUp(page, uniqueEmail("ocr"), PASSWORD);
   await page.goto("/convert/image_to_text");

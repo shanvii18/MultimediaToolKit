@@ -82,6 +82,17 @@ def unhandled_error_response() -> JSONResponse:
     return _response(500, body)
 
 
+async def guest_policy_handler(request: Request, exc: Exception) -> JSONResponse:
+    """A guest hit a limit: the usual error body plus a stable ``reason`` the frontend turns into a sign-up prompt."""
+    from app.services.guests import GuestPolicyError
+
+    assert isinstance(exc, GuestPolicyError)
+    return _response(exc.status_code, error_body(exc.status_code, exc.message, reason=exc.reason))
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
+    from app.services.guests import GuestPolicyError
+
+    app.add_exception_handler(GuestPolicyError, guest_policy_handler)

@@ -6,11 +6,13 @@ import { ArrowRight, AlertCircle, Loader2, RefreshCw, Shuffle } from "lucide-rea
 import { ApiClient, BackendStatus, cachedConversions, describeError, SNAPSHOT_CONVERSIONS } from "@/services/apiClient";
 import { Conversion, MediaFormat } from "@/types";
 import { FormatIcon, FORMAT_LABELS, StatusBadge } from "@/components/convert/ConvertUi";
+import { isAccountless, useMe } from "@/services/session";
 
 const FORMATS: MediaFormat[] = ["text", "image", "audio", "video", "animation"];
 
 export default function ConvertCatalogPage() {
   // Render at once from the saved catalogue; the live engine status replaces it when the API answers.
+  const accountless = isAccountless(useMe());
   const [conversions, setConversions] = useState<Conversion[]>(SNAPSHOT_CONVERSIONS);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +120,14 @@ export default function ConvertCatalogPage() {
                       </div>
                     </div>
                     <p className="text-xs text-slate-400 leading-relaxed">{c.description}</p>
-                    <StatusBadge status={c.status} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={c.status} />
+                      {accountless && (c.source === "video" || c.target === "video") && (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 border border-crimson-500/40 text-crimson-300">
+                          🔒 Sign up to use
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
                 return runnable ? (
