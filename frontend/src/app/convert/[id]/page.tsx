@@ -375,7 +375,7 @@ export default function ConversionWorkspacePage() {
                               Sign up to use
                             </span>
                           ) : (
-                            <StatusBadge status={m.status} reason={m.reason} />
+                            m.status !== "available" && <StatusBadge status={m.status} reason={m.reason} />
                           )}
                         </span>
                       </div>
