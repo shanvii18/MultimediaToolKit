@@ -12,7 +12,9 @@ import {
   Trash2,
   Search,
 } from "lucide-react";
-import { ApiClient, describeError } from "@/services/apiClient";
+import { ApiClient, ApiError, describeError } from "@/services/apiClient";
+import { SignInNotice } from "@/components/auth/SignInNotice";
+import { useMe } from "@/services/session";
 import { Project, Asset } from "@/types";
 
 export default function ProjectsPage() {
@@ -29,11 +31,16 @@ export default function ProjectsPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [creating, setCreating] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const me = useMe();
 
   const loadData = async () => {
     try {
       const [projList, assetList] = await Promise.all([
-        ApiClient.listProjects().catch(() => []),
+        ApiClient.listProjects().catch((err) => {
+          if (err instanceof ApiError && err.status === 401) setSignedOut(true);
+          return [];
+        }),
         ApiClient.listAssets().catch(() => []),
       ]);
       setProjects(projList);
@@ -82,19 +89,27 @@ export default function ProjectsPage() {
     }
   };
 
+  if (signedOut || me?.role === "guest") {
+    return (
+      <div className="p-4 sm:p-8">
+        <SignInNotice
+          title={me?.role === "guest" ? "Create an account to use the Library" : "Sign in to see your Library"}
+          text="The Library keeps your uploads and results together in projects. It needs a free account."
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-10">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-500/10 border border-crimson-500/20 text-crimson-400 text-xs font-mono">
-            <span>Module #19</span>
-          </div>
           <h1 className="text-3xl font-extrabold text-white tracking-tight">
-            Project Workspace & Media Library
+            Library
           </h1>
           <p className="text-sm text-slate-400">
-            Organize production workspaces, original uploaded media, and generated outputs.
+            Group your uploads and results into projects.
           </p>
         </div>
 

@@ -93,6 +93,8 @@ class Job(Base):
     # Result cache (0005): key of this request; on a cache hit, the job whose outputs were reused.
     cache_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cached_from: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Keyed hash of the client IP for guest jobs only (per-IP guest limit, 0007); never the raw IP.
+    client_ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     __table_args__ = (Index("uq_jobs_user_idempotency", "user_id", "idempotency_key", unique=True),)
 
@@ -203,3 +205,19 @@ class UsageEvent(Base):
     event_type: Mapped[str] = mapped_column(String(100))
     units: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Visitor(Base):
+    """One browser that opened the site (anonymous random id kept in the browser), for visitor counts (0007).
+
+    No name, email or raw IP: only a keyed IP hash for de-duplication and, once known, the account it used.
+    """
+
+    __tablename__ = "visitors"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    visits: Mapped[int] = mapped_column(Integer, default=1)
+    ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True, index=True)

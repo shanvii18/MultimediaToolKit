@@ -27,6 +27,7 @@ class JobWorker:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_recovery = 0.0
+        self._last_guest_purge = 0.0
 
     # ---- single iteration (used by tests and the loop) ----
     def recover(self) -> int:
@@ -35,6 +36,13 @@ class JobWorker:
             return recover_stale_jobs(db)
         finally:
             db.close()
+
+    def purge_guest_data(self) -> int:
+        """Hourly: delete guest files older than GUEST_RETENTION_HOURS (services/guests.py)."""
+        from app.services.guests import purge_expired
+
+        with SessionLocal() as db:
+            return purge_expired(db)
 
     def run_once(self) -> str | None:
         """Claim and execute at most one job. Returns the job id processed, or None."""
@@ -106,6 +114,9 @@ class JobWorker:
                 if time.monotonic() - self._last_recovery > max(30, settings.WORKER_HEARTBEAT_SECONDS):
                     self.recover()
                     self._last_recovery = time.monotonic()
+                if time.monotonic() - self._last_guest_purge > 3600:
+                    self.purge_guest_data()
+                    self._last_guest_purge = time.monotonic()
                 # Idle: wake instantly on a Redis signal if enabled, otherwise poll the database.
                 if self.run_once() is None and wait_for_job_signal(settings.WORKER_POLL_INTERVAL_SECONDS) is None:
                     # Wakes at once when this process accepts a job; DB polling still covers others.

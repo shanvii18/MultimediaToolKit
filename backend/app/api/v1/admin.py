@@ -20,7 +20,9 @@ from app.core.clock import utcnow
 from app.core.database import get_db
 from app.core.security import DEV_USER_EMAIL
 from app.models.entities import AuthSession, Job, User
+from app.services import guests
 from app.services.auth_sessions import revoke_all_sessions
+from app.services.guests import GUEST_ROLE
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
 
@@ -44,6 +46,12 @@ class Stats(BaseModel):
     admins: int
     active_sessions: int
     jobs_by_status: dict[str, int]
+    # Visitor counts (D59): unique browsers, not verified people.
+    visitors_total: int = 0
+    visitors_30d: int = 0
+    visitors_24h: int = 0
+    people_who_converted: int = 0
+    guest_accounts: int = 0
 
 
 def _active_sessions_by_user(db: Session) -> dict[str, int]:
@@ -60,10 +68,10 @@ def _active_sessions_by_user(db: Session) -> dict[str, int]:
 def list_users(
     limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), db: Session = Depends(get_db)
 ) -> list[AdminUser]:
-    """Accounts, newest first (the local development user is hidden)."""
+    """Accounts, newest first (the local development user and guest accounts are hidden; see /stats)."""
     users = (
         db.query(User)
-        .filter(User.email != DEV_USER_EMAIL)
+        .filter(User.email != DEV_USER_EMAIL, User.role != GUEST_ROLE)
         .order_by(User.created_at.desc())
         .offset(offset)
         .limit(limit)
@@ -128,8 +136,10 @@ def force_sign_out(user_id: str, db: Session = Depends(get_db)) -> None:
 @router.get("/stats", response_model=Stats)
 def stats(db: Session = Depends(get_db)) -> Stats:
     """Account and job counts for the admin overview."""
-    users = db.query(func.count(User.id)).filter(User.email != DEV_USER_EMAIL).scalar() or 0
+    users = db.query(func.count(User.id)).filter(User.email != DEV_USER_EMAIL, User.role != GUEST_ROLE).scalar() or 0
     admins = db.query(func.count(User.id)).filter(User.role == "admin").scalar() or 0
     by_status = dict(db.query(Job.status, func.count(Job.id)).group_by(Job.status).all())
     active = sum(_active_sessions_by_user(db).values())
-    return Stats(users=users, admins=admins, active_sessions=active, jobs_by_status=by_status)
+    return Stats(
+        users=users, admins=admins, active_sessions=active, jobs_by_status=by_status, **guests.visitor_stats(db)
+    )

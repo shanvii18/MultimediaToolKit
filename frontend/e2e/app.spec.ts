@@ -25,6 +25,46 @@ test("sign up, run a conversion, download the result, sign out", async ({ page }
   await expect(page.getByTitle("Sign out")).toHaveCount(0);
 });
 
+test("a visitor converts without an account, hits the free limit, signs up and keeps their work", async ({ page }) => {
+  await page.goto("/convert/text_to_image");
+  await expect(page.getByTestId("guest-note")).toContainText("3 free conversions");
+  const box = page.getByPlaceholder("Type or paste text…");
+  for (const [i, left] of [[1, "2 free left"], [2, "1 free left"], [3, "0 free left"]] as const) {
+    await box.fill(`Guest try ${i}`);
+    await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+    await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("guest-left")).toContainText(left);
+  }
+
+  await box.fill("Fourth try needs an account");
+  await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Create a free account");
+  await expect(box).toHaveValue("Fourth try needs an account"); // nothing the visitor typed is lost
+
+  await dialog.getByLabel("Email").fill(uniqueEmail("guest"));
+  await dialog.getByLabel("Password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: /Sign up and continue/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTitle("Sign out")).toBeVisible();
+  await expect(box).toHaveValue("Fourth try needs an account");
+  await page.getByRole("button", { name: /^Run Text → Image/ }).click();
+  await expect(page.getByText(/Done\. 1 file\(s\) produced\./)).toBeVisible({ timeout: 60_000 });
+
+  await page.goto("/jobs"); // the three guest conversions stayed with the new account
+  await expect(page.getByText(/Text → Image|text_to_image/).first()).toBeVisible();
+});
+
+test("try with a sample: one click loads a file a visitor can convert without an account", async ({ page }) => {
+  await page.goto("/convert/image_to_text");
+  await page.getByRole("button", { name: "Try with a sample" }).click();
+  await expect(page.getByAltText("Input preview")).toBeVisible();
+  await expect(page.getByText(/max 10\.0 MB/)).toBeVisible();
+  await page.getByRole("button", { name: /^Run Image → Text/ }).click();
+  await expect(page.getByText(/Done\. \d+ file\(s\) produced\./)).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator("pre").first()).toContainText(/Library/i);
+});
+
 test("upload an image and extract its text (OCR)", async ({ page }) => {
   await signUp(page, uniqueEmail("ocr"), PASSWORD);
   await page.goto("/convert/image_to_text");
@@ -93,15 +133,27 @@ test("every other page renders for a signed-in user without browser errors", asy
   const pages: [string, RegExp][] = [
     ["/", /./],
     ["/jobs", /Conversion History/],
-    ["/modules", /Modules Directory/],
-    ["/modules/image-converter", /./],
-    ["/projects", /./],
-    ["/workspace", /Creation Studio/],
+    ["/dashboard", /Convert any media/],
+    ["/convert", /Convert media/],
+    ["/projects", /Library/],
+    ["/workspace", /Studio/],
   ];
   for (const [url, heading] of pages) {
     await page.goto(url);
     await expect(page.locator("h1").first(), url).toHaveText(heading);
-    await expect(page.getByText("Module Not Found")).toHaveCount(0);
+  }
+  // The old Modules catalogue now redirects to the Convert page.
+  for (const old of ["/modules", "/modules/image-converter"]) {
+    await page.goto(old);
+    await expect(page, old).toHaveURL(/\/convert$/);
   }
   expect(errors).toEqual([]);
+});
+
+test("Library and History ask a signed-out visitor to sign in", async ({ page }) => {
+  for (const url of ["/jobs", "/projects"]) {
+    await page.goto(url);
+    await expect(page.getByTestId("signin-notice"), url).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in", exact: true }).last()).toBeVisible();
+  }
 });

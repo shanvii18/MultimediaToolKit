@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Source of public/og.png (the link-preview image). Regenerate: node scripts/make-og.mjs -->
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;600&display=block" rel="stylesheet">
+<style>
+  *{margin:0;box-sizing:border-box}
+  body{width:1200px;height:630px;background:#050505;color:#f5f5f5;font-family:'Chakra Petch',sans-serif;position:relative;overflow:hidden}
+  .glow{position:absolute;right:-120px;top:50%;width:620px;height:620px;transform:translateY(-50%);border-radius:50%;
+        background:radial-gradient(circle,rgba(225,29,72,.35) 0%,rgba(225,29,72,.08) 45%,transparent 70%)}
+  .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)}
+  svg.net{position:absolute;inset:0}
+  .corner{position:absolute;width:44px;height:44px;border-color:#e11d48;border-style:solid}
+  .tl{top:28px;left:28px;border-width:3px 0 0 3px}.tr{top:28px;right:28px;border-width:3px 3px 0 0}
+  .bl{bottom:28px;left:28px;border-width:0 0 3px 3px}.br{bottom:28px;right:28px;border-width:0 3px 3px 0}
+  .wrap{position:absolute;left:84px;top:96px;right:84px}
+  .mark{font-family:'JetBrains Mono',monospace;font-size:22px;letter-spacing:.3em;color:#fb7185;display:flex;align-items:center;gap:14px}
+  .mark i{display:inline-block;width:14px;height:14px;background:#e11d48;box-shadow:0 0 18px #e11d48}
+  h1{font-size:104px;line-height:1;margin-top:34px;letter-spacing:-.01em;text-transform:uppercase}
+  h1 span{color:#e11d48;text-shadow:0 0 40px rgba(225,29,72,.55)}
+  p{font-size:38px;line-height:1.25;margin-top:30px;color:#d4d4d4;max-width:900px}
+  .formats{position:absolute;left:84px;bottom:84px;display:flex;gap:14px;font-family:'JetBrains Mono',monospace;font-size:20px}
+  .formats b{font-weight:600;padding:10px 18px;border:1.5px solid rgba(225,29,72,.6);color:#fda4af;text-transform:uppercase;letter-spacing:.12em}
+</style></head>
+<body>
+  <div class="glow"></div>
+  <svg class="net" viewBox="0 0 1200 630" fill="none" stroke="rgba(225,29,72,.22)" stroke-width="1">
+    <path d="M760 90 L940 170 L1080 110 M940 170 L1010 320 L1140 360 M1010 320 L880 430 L1060 540 M880 430 L760 360 L940 170"/>
+    <g fill="#e11d48" stroke="none">
+      <circle cx="760" cy="90" r="3"/><circle cx="940" cy="170" r="4"/><circle cx="1080" cy="110" r="3"/>
+      <circle cx="1010" cy="320" r="4"/><circle cx="1140" cy="360" r="3"/><circle cx="880" cy="430" r="4"/>
+      <circle cx="1060" cy="540" r="3"/><circle cx="760" cy="360" r="3"/>
+    </g>
+  </svg>
+  <div class="scan"></div>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+  <div class="wrap">
+    <div class="mark"><i></i>FREE ONLINE MEDIA CONVERTER</div>
+    <h1>Multimedia<span>ToolKit</span></h1>
+    <p>20 conversions between text, image, audio, video and animation</p>
+  </div>
+  <div class="formats"><b>Text</b><b>Image</b><b>Audio</b><b>Video</b><b>Animation</b></div>
+</body></html>

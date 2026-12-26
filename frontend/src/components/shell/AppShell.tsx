@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ExternalLink, KeyRound, LogIn, LogOut, Menu, Moon, Sun, UserCog, X } from "lucide-react";
+import { setCurrentMe } from "@/services/session";
 import { ApiClient, API_BASE, BackendStatus, Me, getBackendStatus } from "@/services/apiClient";
 
 interface AppShellProps {
@@ -26,14 +27,20 @@ export function AppShell({ children }: AppShellProps) {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
 
-  const loadMe = useCallback(() => {
-    ApiClient.getMe()
-      .then((user) => {
-        setMe(user);
-        setNeedsSignIn(false);
-      })
-      .catch(() => setMe(null));
-  }, []);
+  const loadMe = useCallback(
+    () =>
+      ApiClient.getMe(true) // a first-time visitor is not "signed out": no sign-in banner for them
+        .then((user) => {
+          setMe(user);
+          setCurrentMe(user);
+          setNeedsSignIn(false);
+        })
+        .catch(() => {
+          setMe(null);
+          setCurrentMe(null);
+        }),
+    [],
+  );
 
   useEffect(() => {
     setTheme(currentTheme());
@@ -52,11 +59,13 @@ export function AppShell({ children }: AppShellProps) {
     ApiClient.getHealth(true)
       .then(() => loadMe())
       .catch(() => undefined)
+      .then(() => ApiClient.recordVisit()) // anonymous visitor count (D59); after the session is known
       .finally(() => {
         if (isMounted) timer = setTimeout(probe, getBackendStatus() === "online" ? 60000 : 10000);
       });
 
     const onStatus = (e: Event) => setBackendStatus((e as CustomEvent<BackendStatus>).detail);
+    // A guest who hits a limit is offered sign-up where they are; the banner is for signed-out visitors.
     const onUnauthorized = () => setNeedsSignIn(true);
     const onSignedIn = () => loadMe();
     window.addEventListener("mtk:backend-status", onStatus);
@@ -87,14 +96,14 @@ export function AppShell({ children }: AppShellProps) {
   const signOut = async () => {
     await ApiClient.signOut();
     setMe(null);
+    setCurrentMe(null);
     router.push("/login");
   };
 
   const navItems = [
-    ...(me ? [{ label: "Dashboard", href: "/dashboard" }] : []),
+    ...(me && me.role !== "guest" ? [{ label: "Dashboard", href: "/dashboard" }] : []),
     { label: "Convert", href: "/convert" },
     { label: "Studio", href: "/workspace" },
-    { label: "Modules", href: "/modules" },
     { label: "Library", href: "/projects" },
     { label: "History", href: "/jobs" },
     ...(me?.role === "admin" ? [{ label: "Admin", href: "/admin" }] : []),
@@ -119,8 +128,8 @@ export function AppShell({ children }: AppShellProps) {
         <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center gap-3 sm:gap-6">
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0" aria-label="MultimediaToolKit home">
             <BrandMark />
-            <span className="font-bold text-[14px] sm:text-[15px] tracking-[0.28em] text-white leading-none">
-              MMTK<span className="text-crimson-500">{"//"}</span>CORE
+            <span className="font-bold text-[14px] sm:text-[15px] tracking-[0.08em] text-white leading-none">
+              Multimedia<span className="text-crimson-500">ToolKit</span>
             </span>
           </Link>
 
@@ -163,7 +172,20 @@ export function AppShell({ children }: AppShellProps) {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            {me ? (
+            {me?.role === "guest" ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline text-[11px] font-mono text-slate-400" data-testid="guest-left">
+                  Guest · {Math.max(0, (me.guest?.limit ?? 3) - (me.guest?.used ?? 0))} free left
+                </span>
+                <Link
+                  href="/login?mode=signup"
+                  className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.2em] px-3 sm:px-4 py-2 bg-crimson-600 hover:bg-crimson-700 text-white transition-colors"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span className="hidden sm:inline">Sign up</span>
+                </Link>
+              </div>
+            ) : me ? (
               <div className="flex items-center gap-1">
                 <span
                   className="h-8 w-8 hex bg-crimson-500 text-[11px] font-bold text-black uppercase flex items-center justify-center"
@@ -241,11 +263,11 @@ export function AppShell({ children }: AppShellProps) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <BrandMark small />
-            <span className="font-mono">MMTK//CORE · five formats, twenty conversions · built by a final-year CS student</span>
+            <span className="font-mono">MultimediaToolKit · Built by Shanvi Verma</span>
           </div>
+          <span className="font-mono text-slate-600">We count anonymous visits to improve the site.</span>
           <div className="flex items-center gap-4 font-mono">
             <Link href="/convert" className="hover:text-white">convert</Link>
-            <Link href="/modules" className="hover:text-white">modules</Link>
             <a href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer" className="hover:text-white">
               api docs
             </a>

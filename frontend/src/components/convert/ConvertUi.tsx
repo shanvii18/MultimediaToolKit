@@ -60,9 +60,9 @@ export function formatBytes(bytes: number): string {
 
 export function KindBadge({ kind }: { kind: ModeKind }) {
   const map: Record<ModeKind, [string, string, string]> = {
-    ai_provider: ["AI provider", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Runs on a hosted AI model"],
-    ai_local: ["AI model · server", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Neural model running on the server CPU"],
-    cpu: ["CPU", "border-slate-700 text-slate-400", "Deterministic processing (no generative AI)"],
+    ai_provider: ["AI", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Uses a hosted AI model: slower, needs an account"],
+    ai_local: ["AI", "border-crimson-500/40 bg-crimson-500/10 text-crimson-300", "Uses an AI model on our server"],
+    cpu: ["Fast", "border-emerald-500/40 text-emerald-300", "Runs on our server in seconds, no AI"],
   };
   const [label, cls, title] = map[kind] || map.cpu;
   return (

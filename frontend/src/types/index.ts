@@ -1,29 +1,3 @@
-export type ModuleGroup =
-  | "Conversion & Utilities"
-  | "Audio, Video & Media Understanding"
-  | "Generative AI Creative Studio"
-  | "Idea-to-Content Workflow"
-  | "Workspace & Delivery";
-
-export type ModuleStatus = "operational" | "integrated" | "roadmap";
-
-export interface ToolkitModule {
-  id: string; // 01 to 20
-  slug: string;
-  name: string;
-  group: ModuleGroup;
-  description: string;
-  status: ModuleStatus;
-  statusLabel: string;
-  iconName: string;
-  supportedFormats?: string[];
-  route?: string;
-  blueprintRole?: string;
-  targetEndpoint?: string;
-  workerEngine?: string;
-  executionTier?: string;
-}
-
 export type MediaFormat = "text" | "image" | "audio" | "video" | "animation";
 /**
  * available               - real pipeline configured on this server

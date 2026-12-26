@@ -17,10 +17,34 @@ const monoFont = JetBrains_Mono({
   display: "swap",
 });
 
+const SITE_TITLE = "MultimediaToolKit: free online media converter";
+const SITE_DESCRIPTION = "20 conversions between text, image, audio, video and animation. Try it free, no account needed.";
+const PREVIEW_IMAGE = {
+  url: "/og.png",
+  width: 1200,
+  height: 630,
+  alt: "MultimediaToolKit: 20 conversions between text, image, audio, video and animation",
+};
+
 export const metadata: Metadata = {
-  title: "MultimediaToolKit: turn any media into any other",
-  description:
-    "Twenty real conversions between text, images, audio, video and animation, with CPU engines and optional AI generation.",
+  metadataBase: new URL("https://multimedia-tool-kit.vercel.app"),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  // Link previews on LinkedIn, X, WhatsApp and Slack (image source: scripts/og.html).
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "MultimediaToolKit",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [PREVIEW_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [PREVIEW_IMAGE.url],
+  },
 };
 
 // Applies the saved theme before first paint (no flash of the wrong theme).

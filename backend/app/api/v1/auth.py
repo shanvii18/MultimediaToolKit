@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, resolve_user
 from app.api.errors import error_body
 from app.core.clock import utcnow
 from app.core.config import settings
@@ -37,7 +37,7 @@ from app.core.observability import AUTH_EVENTS, REQUEST_ID_HEADER, request_id_va
 from app.core.passwords import hash_password, password_problem, verify_password
 from app.core.security import DEV_USER_EMAIL, revoke_token
 from app.models.entities import AuthSession, User
-from app.services import auth_sessions, mailer
+from app.services import auth_sessions, guests, mailer
 from app.services.auth_sessions import AuthError, IssuedTokens
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
@@ -86,6 +86,10 @@ class AuthResponse(BaseModel):
 
 class Message(BaseModel):
     detail: str
+
+
+class GuestStart(BaseModel):
+    visitor_id: str | None = Field(None, max_length=64)
 
 
 # ---------------- tiny in-memory rate limiter (single instance; resets on restart) ----------------
@@ -200,10 +204,40 @@ def _start(db: Session, user: User, request: Request, response: Response) -> Aut
     return _issue(response, issued)
 
 
+def _calling_guest(db: Session, authorization: str | None) -> User | None:
+    """The guest account behind this request's Bearer token, if any (a stale token is simply ignored)."""
+    if not authorization:
+        return None
+    try:
+        user = resolve_user(db, authorization, None)
+    except HTTPException:
+        return None
+    return user if guests.is_guest(user) else None
+
+
 # ---------------- endpoints ----------------
+@router.post("/guest", status_code=201, response_model=AuthResponse)
+def start_guest(
+    request: Request, response: Response, body: GuestStart | None = None, db: Session = Depends(get_db)
+) -> AuthResponse:
+    """Try the site without an account: a private guest account with a small allowance (see services/guests.py)."""
+    _throttle(f"guest:{client_ip(request)}", settings.GUEST_ACCOUNTS_PER_IP_PER_HOUR, 3600)
+    guest = guests.create_guest(db, body.visitor_id if body else None)
+    AUTH_EVENTS.labels(event="guest_start").inc()
+    return _start(db, guest, request, response)
+
+
 @router.post("/signup", status_code=201, response_model=AuthResponse)
-def signup(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)) -> AuthResponse:
-    """Create an account (rate-limited per IP) and sign it in."""
+def signup(
+    body: Credentials,
+    request: Request,
+    response: Response,
+    authorization: str | None = Header(None),
+    db: Session = Depends(get_db),
+) -> AuthResponse:
+    """Create an account (rate-limited per IP) and sign it in.
+
+    Called from a guest session, the guest account itself becomes the new account, so its conversions stay."""
     _throttle(f"signup:{client_ip(request)}", settings.SIGNUP_RATE_LIMIT_PER_HOUR, 3600)
     email = _normalise_email(body.email)
     problem = password_problem(body.password)
@@ -212,8 +246,14 @@ def signup(body: Credentials, request: Request, response: Response, db: Session 
     if db.query(User).filter(User.email == email).first():
         # Accounts created before passwords existed are never claimable by sign-up (no takeover).
         raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in.")
-    user = User(email=email, role="user", password_hash=hash_password(body.password))
-    db.add(user)
+    guest = _calling_guest(db, authorization)
+    if guest is not None:
+        user = guest
+        user.email, user.role, user.password_hash = email, "user", hash_password(body.password)
+        auth_sessions.revoke_all_sessions(db, guest.id, "guest_upgraded")
+    else:
+        user = User(email=email, role="user", password_hash=hash_password(body.password))
+        db.add(user)
     try:
         db.commit()
     except IntegrityError:
@@ -227,7 +267,13 @@ def signup(body: Credentials, request: Request, response: Response, db: Session 
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(body: Credentials, request: Request, response: Response, db: Session = Depends(get_db)) -> AuthResponse:
+def login(
+    body: Credentials,
+    request: Request,
+    response: Response,
+    authorization: str | None = Header(None),
+    db: Session = Depends(get_db),
+) -> AuthResponse:
     """Sign in (rate-limited per IP and per email). Unknown emails cost the same time as wrong passwords."""
     ip = client_ip(request)
     email = body.email.strip().lower()
@@ -240,6 +286,10 @@ def login(body: Credentials, request: Request, response: Response, db: Session =
         AUTH_EVENTS.labels(event="login_failed").inc()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password.")
     AUTH_EVENTS.labels(event="login_ok").inc()
+    guest = _calling_guest(db, authorization)
+    if guest is not None:  # signing in from a guest session: their conversions move to this account
+        guests.move_guest_data(db, guest, user)
+        auth_sessions.revoke_all_sessions(db, guest.id, "guest_signed_in")
     return _start(db, user, request, response)
 
 

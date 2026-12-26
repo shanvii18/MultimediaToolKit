@@ -7,7 +7,7 @@ import { FormatIcon, FORMAT_LABELS } from "@/components/convert/ConvertUi";
 import { CoreHero } from "@/components/landing/CoreHero";
 import { NeuralCanvas } from "@/components/landing/NeuralCanvas";
 import { Reveal } from "@/components/landing/Reveal";
-import { FORMATS, HERO_EXAMPLES, PAIR_LABELS, pairId } from "@/components/landing/conversions";
+import { FORMATS, HERO_EXAMPLES, PAIR_LABELS, POPULAR_TASKS, pairId } from "@/components/landing/conversions";
 
 const STEP_MS = 2800;
 const GLYPHS = "!<>-_\\/[]{}=+*^?#ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
@@ -21,20 +21,28 @@ const STATS = [
 ];
 
 const STEPS = [
-  { n: "01", title: "Feed it", body: "Drop a file or type text: images, audio, video, GIFs, whatever you have." },
-  { n: "02", title: "Pick the output", body: "Fast on-server modes by default, AI modes one click away." },
-  { n: "03", title: "Extract", body: "Watch it run live, download the result, keep it in your private history." },
+  { n: "01", title: "Add a file", body: "Drop a photo, song, video or GIF, or just type some text." },
+  { n: "02", title: "Pick what you want", body: "Choose the result. Fast modes take seconds; AI modes are one click away." },
+  { n: "03", title: "Download", body: "Watch it run, then download the result. No account needed to try." },
 ];
 
 const LOG = [
-  "video_to_animation · talk.mp4 → talk.gif · 1.9 s",
-  "audio_to_text · whisper · transcript ready",
-  "image_to_audio · describe → speech",
-  "cache hit · sha256 · 0.03 s",
-  "text_to_video · narrated scenes",
-  "animation_to_image · contact sheet",
-  "worker isolated · watchdog armed · limit 300 s",
-  "video_to_image · best frame · sharpness scored",
+  "video → MP3 · sound saved",
+  "photo → text · words copied",
+  "voice note → transcript",
+  "video → subtitles · SRT ready",
+  "text → speech · audio ready",
+  "song → visualiser video",
+  "GIF → poster",
+  "video → GIF · ready to share",
+];
+
+/** Under the hood, for the curious: how the conversions run (details in the repository). */
+const BUILT_WITH = [
+  "Each conversion runs in its own isolated process with a 5-minute time limit, so one bad file cannot stall anyone else.",
+  "Jobs wait in a PostgreSQL-backed queue and survive server restarts.",
+  "FFmpeg, Tesseract, Whisper and Kokoro run on the server; AI modes use hosted models.",
+  "Repeated requests are answered from a cache keyed on the file's SHA-256 fingerprint.",
 ];
 
 /** Text that "decrypts" into its new value through random glyphs. */
@@ -119,7 +127,7 @@ export default function LandingPage() {
           <div>
             <p className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500">
               <span className="h-px w-9 bg-crimson-500" />
-              Multimedia conversion engine
+              Free online media converter
             </p>
 
             <h1 className="mt-6 mb-7 font-bold text-[2.7rem] sm:text-6xl xl:text-[5.5rem] leading-[0.92] text-white min-h-[3.9em]">
@@ -131,23 +139,38 @@ export default function LandingPage() {
             </h1>
 
             <p className="font-mono text-sm leading-7 text-slate-400 max-w-lg">
-              Text, image, audio, video, animation. Feed it anything; it rebuilds it as anything else. FFmpeg, Whisper and AI
-              wired into one core.
+              Turn videos into MP3s, photos into text, text into speech and more. Free to try, no account needed.
             </p>
 
             <div className="mt-9 flex flex-wrap gap-3.5">
               <Link
-                href={`/convert/${example.id}`}
+                href="/convert"
                 className="cut-corner inline-flex items-center gap-2 px-7 py-4 bg-crimson-500 text-black text-[13px] font-bold uppercase tracking-[0.25em] shadow-[0_0_40px_rgba(255,31,61,0.55)] hover:brightness-125 hover:-translate-x-0.5 hover:-translate-y-0.5 transition"
               >
-                Initialize <ArrowRight className="h-4 w-4" />
+                Start converting <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/convert"
+                href="/convert#all"
                 className="inline-flex items-center px-7 py-4 border border-crimson-500 text-crimson-400 text-[13px] font-bold uppercase tracking-[0.25em] hover:bg-crimson-500/30 hover:text-white transition"
               >
-                All 20 links
+                See all tools
               </Link>
+            </div>
+
+            <div className="mt-8">
+              <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-slate-500 mb-3">Popular</p>
+              <div className="flex flex-wrap gap-2">
+                {POPULAR_TASKS.map((t) => (
+                  <Link
+                    key={t.id}
+                    href={`/convert/${t.id}`}
+                    title={t.hint}
+                    className="px-3.5 py-2 border border-slate-700 bg-black/60 text-sm text-slate-200 hover:border-crimson-500 hover:text-white transition-colors"
+                  >
+                    {t.label}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -155,18 +178,9 @@ export default function LandingPage() {
         </div>
 
         <div className="hidden md:block absolute left-10 bottom-14 font-mono text-[10px] uppercase tracking-[0.2em] leading-5 text-slate-500" aria-hidden>
-          SYS <span className="text-crimson-500">online</span>
+          <span className="text-crimson-500">5</span> formats · <span className="text-crimson-500">20</span> tools
           <br />
-          Formats <span className="text-crimson-500">5</span> · Links <span className="text-crimson-500">20</span>
-          <br />
-          Cache <span className="text-crimson-500">159×</span> · <Clock />
-        </div>
-        <div className="hidden md:block absolute right-10 top-8 text-right font-mono text-[10px] uppercase tracking-[0.2em] leading-5 text-slate-500" aria-hidden>
-          Isolation <span className="text-crimson-500">on</span>
-          <br />
-          Watchdog <span className="text-crimson-500">300 s</span>
-          <br />
-          Tests <span className="text-crimson-500">259</span>
+          <Clock />
         </div>
 
         <div className="relative border-t border-slate-800 bg-black/90 h-9 overflow-hidden whitespace-nowrap font-mono text-[11px] text-slate-500">
@@ -185,7 +199,7 @@ export default function LandingPage() {
       <section className="max-w-7xl mx-auto px-6 sm:px-10 py-24 space-y-10">
         <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// routing table"}</p>
+            <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// all tools"}</p>
             <h2 className="font-bold text-4xl sm:text-5xl text-white leading-[1.02]">
               Every pair.
               <br />
@@ -254,10 +268,18 @@ export default function LandingPage() {
       {/* ---------- Numbers ---------- */}
       <section className="max-w-7xl mx-auto px-6 sm:px-10 py-24 space-y-12">
         <Reveal>
-          <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// telemetry"}</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500 mb-4">{"// under the hood"}</p>
           <h2 className="font-bold text-4xl sm:text-5xl text-white leading-[1.02]">
-            Numbers, <span className="text-crimson-500 glow-text">not adjectives.</span>
+            How it&apos;s <span className="text-crimson-500 glow-text">built.</span>
           </h2>
+        </Reveal>
+        <Reveal delay={60} className="grid md:grid-cols-2 gap-x-10 gap-y-3 font-mono text-sm text-slate-400 leading-7">
+          {BUILT_WITH.map((line) => (
+            <p key={line} className="flex gap-3">
+              <span className="text-crimson-500">▸</span>
+              {line}
+            </p>
+          ))}
         </Reveal>
         <Reveal delay={120} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-800 border border-slate-800">
           {STATS.map((s) => (
@@ -275,22 +297,22 @@ export default function LandingPage() {
         <div className="relative overflow-hidden border border-crimson-500/60 bg-[radial-gradient(ellipse_at_left,rgba(255,31,61,0.25),transparent_60%)] px-8 py-16 sm:px-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
           <div className="absolute inset-0 scanlines pointer-events-none" aria-hidden />
           <h2 className="relative font-bold text-4xl sm:text-6xl text-white leading-[0.95]">
-            Boot the
+            Try it
             <br />
-            <span className="text-crimson-500 glow-text">core.</span>
+            <span className="text-crimson-500 glow-text">now.</span>
           </h2>
           <div className="relative flex flex-wrap gap-3">
             <Link
-              href="/login?mode=signup"
+              href="/convert"
               className="cut-corner inline-flex items-center gap-2 px-7 py-4 bg-crimson-500 text-black text-[13px] font-bold uppercase tracking-[0.25em] hover:brightness-125"
             >
-              Create free account <ArrowRight className="h-4 w-4" />
+              Start converting <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              href="/convert"
+              href="/login?mode=signup"
               className="inline-flex items-center px-7 py-4 border border-slate-700 text-slate-300 text-[13px] font-bold uppercase tracking-[0.25em] hover:border-crimson-500 hover:text-white"
             >
-              Just browse
+              Create free account
             </Link>
           </div>
         </div>

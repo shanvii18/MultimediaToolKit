@@ -13,7 +13,7 @@ import path from "node:path";
 const BACKEND = path.resolve(__dirname, "..", "backend");
 const TMP = path.resolve(__dirname, "e2e", ".tmp");
 const PYTHON = process.env.E2E_PYTHON || "python";
-const API_PORT = 8000;
+const API_PORT = Number(process.env.E2E_API_PORT || 8000); // build the frontend with API_PROXY_TARGET on the same port
 const RUN = `run-${Date.now()}`;
 if (!process.env.TEST_WORKER_INDEX) fs.mkdirSync(path.join(TMP, RUN), { recursive: true }); // main process only
 const WEB_PORT = 3100;
