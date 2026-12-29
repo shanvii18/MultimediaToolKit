@@ -34,7 +34,7 @@ WORD = re.compile(r"[0-9a-z\u0900-\u097f]+")
 def call(method: str, path: str, body: dict | None = None) -> dict | list:
     if not API.startswith(("http://", "https://")):
         raise SystemExit("MTK_API must be an http(s) URL")
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - scheme checked above
         API + path,
         method=method,
         data=json.dumps(body).encode() if body is not None else None,
@@ -43,7 +43,7 @@ def call(method: str, path: str, body: dict | None = None) -> dict | list:
             "Content-Type": "application/json",
         },
     )
-    with urllib.request.urlopen(req, timeout=120) as res:
+    with urllib.request.urlopen(req, timeout=120) as res:  # noqa: S310 - scheme checked above
         return json.loads(res.read() or b"null")
 
 
@@ -93,13 +93,9 @@ def run_one(item: dict) -> dict:
     points = [(p, covered(p, text_words)) for p in item["key_points"]]
     doubts = []
     for d in item.get("doubts", []):
-        ans = call(
-            "POST", f"/api/v1/study/lectures/{lec['id']}/doubts", {"question": d["q"]}
-        )
+        ans = call("POST", f"/api/v1/study/lectures/{lec['id']}/doubts", {"question": d["q"]})
         doubts.append((d, ans))
-    stamps = [
-        (k["t"], k["text"]) for k in notes["short"]["key_points"] if k["t"] is not None
-    ]
+    stamps = [(k["t"], k["text"]) for k in notes["short"]["key_points"] if k["t"] is not None]
     stamps += [(t["t"], t["title"]) for t in notes["long"] if t["t"] is not None]
     random.seed(lec["id"])
     sample = random.sample(stamps, min(5, len(stamps)))
@@ -131,9 +127,7 @@ def report(results: list[dict]) -> str:
     for r in results:
         it = r["item"]
         if "error" in r:
-            lines.append(
-                f"| {it['url']} | {it.get('subject', '')} | failed: {r['error']} | | | {r['seconds']} s | |"
-            )
+            lines.append(f"| {it['url']} | {it.get('subject', '')} | failed: {r['error']} | | | {r['seconds']} s | |")
             continue
         n = r["lecture"]["notes"]
         cov = sum(c for _, c in r["points"])
@@ -150,14 +144,8 @@ def report(results: list[dict]) -> str:
         lines += [f"- [{'x' if c else ' '}] {p}" for p, c in r["points"]]
         lines += ["", "Doubts (expected → got):"]
         for d, a in r["doubts"]:
-            got = (
-                "from the lecture " + ", ".join(mmss(t) for t in a["timestamps"])
-                if a["in_lecture"]
-                else "outside"
-            )
-            lines.append(
-                f"- {d['q']}: expected {'from the lecture' if d['in_lecture'] else 'outside'} → {got}"
-            )
+            got = "from the lecture " + ", ".join(mmss(t) for t in a["timestamps"]) if a["in_lecture"] else "outside"
+            lines.append(f"- {d['q']}: expected {'from the lecture' if d['in_lecture'] else 'outside'} → {got}")
         lines += ["", "Timestamps to check by clicking them (right moment? yes/no):"]
         lines += [f"- {mmss(t)} {text[:80]}: " for t, text in r["sample"]]
     return "\n".join(lines) + "\n"
