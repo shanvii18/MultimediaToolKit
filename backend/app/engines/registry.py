@@ -235,6 +235,12 @@ P_STRENGTH = ParamSpec(
 )
 
 
+def _lecture_to_notes(ctx: JobContext) -> None:
+    from app.services.lectures.pipeline import run
+
+    run(ctx)
+
+
 _SPECS: list[ConversionSpec] = [
     # ---------- NORMAL ----------
     ConversionSpec(
@@ -900,6 +906,19 @@ _SPECS: list[ConversionSpec] = [
             ParamSpec("duration", "Duration (s)", type="number", default=60, min=10, max=600, step=1),
         ],
         validator=_validate_storyboard,
+    ),
+    # Lecture to Notes (/study, D61): runs in the job queue but is started only through /api/v1/study.
+    ConversionSpec(
+        id="lecture_to_notes",
+        source="video",
+        target="text",
+        title="Lecture to Notes",
+        description="Revision notes, long notes, diagrams and exam questions from a lecture.",
+        category="study",
+        run=_lecture_to_notes,
+        modes=[ModeSpec("gemini", "Gemini", "Google's Gemini API reads the lecture.", ("ai_caption",))],
+        input_kind="text",
+        listed=False,
     ),
 ]
 

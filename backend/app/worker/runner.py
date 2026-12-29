@@ -63,7 +63,7 @@ class JobWorker:
                 # Separate process + memory watchdog: a heavy job can never take the API down.
                 from app.worker.isolated import run_job_isolated
 
-                peak_mb = run_job_isolated(job_id).get("peak_mb")
+                peak_mb = run_job_isolated(job_id, max_seconds=self._time_limit(job_id)).get("peak_mb")
             else:
                 job_runner_service.process_job(job_id, already_claimed=True)
         except Exception:  # process_job records failures itself; never let the loop die
@@ -73,6 +73,13 @@ class JobWorker:
             beat.join(timeout=5)
         self._record_metrics(job_id, peak_mb)
         return job_id
+
+    @staticmethod
+    def _time_limit(job_id: str) -> float | None:
+        """Lecture jobs read several sections (each saved as it finishes), so they get a longer limit."""
+        with SessionLocal() as db:
+            job = db.get(Job, job_id)
+            return float(settings.LECTURE_JOB_MAX_SECONDS) if job and job.tool == "lecture_to_notes" else None
 
     @staticmethod
     def _record_metrics(job_id: str, peak_mb: float | None) -> None:

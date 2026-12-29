@@ -103,3 +103,44 @@ html.light .shadow-crimson-500\/25 { --tw-shadow-color: rgba(184, 10, 36, 0.18);
 html.light .text-crimson-300, html.light .text-crimson-400 { color: #B80A24 !important; }
 html.light .text-emerald-300, html.light .text-emerald-400 { color: #15803D !important; }
 html.light pre { background-color: #F4F4F5 !important; color: #1e293b !important; }
+
+/* Lecture notes "Download PDF" (D61): a light, phone-sized layout with every section printed. */
+@media print {
+  @page {
+    size: A5;
+    margin: 12mm 10mm;
+  }
+  header,
+  footer,
+  nav {
+    display: none !important;
+  }
+  html,
+  body,
+  body > div,
+  main {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .lecture-print,
+  .lecture-print * {
+    color: #111 !important;
+    background: transparent !important;
+    border-color: #ccc !important;
+    box-shadow: none !important;
+  }
+  .lecture-print {
+    padding: 0 !important;
+    font-size: 11pt;
+  }
+  .lecture-print details > *:not(summary) {
+    display: block !important;
+  }
+  .lecture-print h2 {
+    margin-top: 1.2em;
+    page-break-after: avoid;
+  }
+  .lecture-print .break-inside-avoid {
+    break-inside: avoid;
+  }
+}

@@ -155,8 +155,9 @@ def test_fresh_database_is_migrated_to_head(tmp_path):
     assert {"users", "jobs", "assets", "access_keys", "job_leases", "alembic_version"} <= _tables(db)
     assert "progress_message" in _columns(db, "jobs")
     assert "visitors" in _tables(db) and "client_ip_hash" in _columns(db, "jobs")
+    assert {"lectures", "lecture_sections", "lecture_doubts", "ai_usage"} <= _tables(db)
     con = sqlite3.connect(db)
-    assert con.execute("select version_num from alembic_version").fetchone()[0] == "0007_guests_visitors"
+    assert con.execute("select version_num from alembic_version").fetchone()[0] == "0008_lectures"
     con.close()
 
 

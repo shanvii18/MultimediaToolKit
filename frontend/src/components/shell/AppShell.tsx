@@ -103,6 +103,7 @@ export function AppShell({ children }: AppShellProps) {
   const navItems = [
     ...(me && me.role !== "guest" ? [{ label: "Dashboard", href: "/dashboard" }] : []),
     { label: "Convert", href: "/convert" },
+    { label: "Study", href: "/study" },
     { label: "Studio", href: "/workspace" },
     { label: "Library", href: "/projects" },
     { label: "History", href: "/jobs" },

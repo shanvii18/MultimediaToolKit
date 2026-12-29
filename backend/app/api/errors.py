@@ -90,9 +90,20 @@ async def guest_policy_handler(request: Request, exc: Exception) -> JSONResponse
     return _response(exc.status_code, error_body(exc.status_code, exc.message, reason=exc.reason))
 
 
+async def lecture_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Lecture to Notes: a clear message plus a stable ``reason`` (private video, quota used up, ...)."""
+    from app.services.lectures.errors import LectureError
+
+    assert isinstance(exc, LectureError)
+    return _response(exc.status_code, error_body(exc.status_code, exc.message, reason=exc.reason))
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
     from app.services.guests import GuestPolicyError
 
     app.add_exception_handler(GuestPolicyError, guest_policy_handler)
+    from app.services.lectures.errors import LectureError
+
+    app.add_exception_handler(LectureError, lecture_error_handler)

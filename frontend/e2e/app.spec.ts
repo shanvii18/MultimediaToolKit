@@ -159,3 +159,35 @@ test("Library and History ask a signed-out visitor to sign in", async ({ page })
     await expect(page.getByRole("link", { name: "Sign in", exact: true }).last()).toBeVisible();
   }
 });
+
+test("lecture to notes: a link becomes notes, diagrams, questions and answered doubts", async ({ page }) => {
+  // A visitor without an account is asked to sign up, and the link stays in the box.
+  await page.goto("/study");
+  await page.getByLabel("YouTube lecture link").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Make my notes" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("YouTube lecture link")).toHaveValue(/dQw4w9WgXcQ/);
+
+  await signUp(page, uniqueEmail("study"), PASSWORD);
+  await page.goto("/study");
+  await page.getByLabel("YouTube lecture link").fill("https://youtu.be/dQw4w9WgXcQ");
+  await page.getByRole("button", { name: "Make my notes" }).click();
+  await expect(page).toHaveURL(/\/study\/[0-9a-f-]{36}$/);
+
+  await expect(page.getByRole("tab", { name: "Short notes" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText("Array sorted hona chahiye").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Long notes" }).click();
+  await expect(page.locator(".katex").first()).toBeVisible(); // the formula rendered
+  await page.getByRole("tab", { name: "Diagrams" }).click();
+  await expect(page.locator("figure svg").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Questions" }).click();
+  await expect(page.getByRole("heading", { name: "2 marks" })).toBeVisible();
+
+  await page.getByRole("tab", { name: /Ask a doubt/ }).click();
+  await page.getByLabel("Your doubt").fill("How does binary search split the array?");
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByText(/From the lecture at/)).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("Your doubt").fill("What is photosynthesis?");
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByText("Outside this lecture")).toBeVisible({ timeout: 30_000 });
+});
