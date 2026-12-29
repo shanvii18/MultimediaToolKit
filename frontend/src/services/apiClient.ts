@@ -625,4 +625,130 @@ export class ApiClient {
       }),
     });
   }
+
+  // ---------------- Lecture to Notes (/study, D61) ----------------
+  static async studyStatus(): Promise<StudyStatus> {
+    return this.request<StudyStatus>("/api/v1/study/status", { silentAuth: true });
+  }
+
+  static async studySample(): Promise<LectureData> {
+    return this.request<LectureData>("/api/v1/study/sample", { silentAuth: true });
+  }
+
+  static async studyUsage(): Promise<StudyUsage> {
+    return this.request<StudyUsage>("/api/v1/study/usage");
+  }
+
+  static async createLecture(body: { url?: string; asset_id?: string; language: string; subject?: string }): Promise<LectureData> {
+    await this.waitForBackend();
+    return this.request<LectureData>("/api/v1/study/lectures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  static async listLectures(): Promise<LectureData[]> {
+    return this.request<LectureData[]>("/api/v1/study/lectures");
+  }
+
+  static async getLecture(id: string): Promise<LectureData> {
+    return this.request<LectureData>(`/api/v1/study/lectures/${encodeURIComponent(id)}`);
+  }
+
+  static async retryLecture(id: string): Promise<LectureData> {
+    return this.request<LectureData>(`/api/v1/study/lectures/${encodeURIComponent(id)}/retry`, { method: "POST" });
+  }
+
+  static async deleteLecture(id: string): Promise<void> {
+    await this.request<void>(`/api/v1/study/lectures/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  static async listDoubts(id: string): Promise<Doubt[]> {
+    return this.request<Doubt[]>(`/api/v1/study/lectures/${encodeURIComponent(id)}/doubts`);
+  }
+
+  static async askDoubt(id: string, question: string): Promise<Doubt> {
+    return this.request<Doubt>(`/api/v1/study/lectures/${encodeURIComponent(id)}/doubts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+  }
+}
+
+// ---------------- Lecture to Notes (/study, D61) ----------------
+export interface Formula {
+  latex: string;
+  meaning: string;
+  symbols: { symbol: string; meaning: string }[];
+}
+export interface LectureTopic {
+  title: string;
+  t: number | null;
+  explanation: string;
+  points: string[];
+  definitions: { term: string; meaning: string }[];
+  examples: string[];
+  formulas: Formula[];
+}
+export interface ExamQuestion {
+  q: string;
+  a: string;
+  t: number | null;
+}
+export interface LectureNotes {
+  title: string;
+  duration_seconds: number;
+  short: {
+    summary: string;
+    key_points: { text: string; t: number | null }[];
+    must_remember: { term: string; meaning: string }[];
+    formulas: Formula[];
+  };
+  long: LectureTopic[];
+  diagrams: { title: string; t: number | null; mermaid: string | null; points: string[] }[];
+  questions: { two_marks: ExamQuestion[]; five_marks: ExamQuestion[]; ten_marks: ExamQuestion[] };
+  coverage_note: string | null;
+}
+export interface LectureData {
+  id: string;
+  source: "youtube" | "upload";
+  video_id: string | null;
+  asset_id: string | null;
+  title: string | null;
+  duration_seconds: number | null;
+  language: string;
+  subject: string | null;
+  status: "queued" | "running" | "succeeded" | "failed";
+  step: string | null;
+  progress: number;
+  parts_done: number;
+  error: { reason: string; message: string } | null;
+  created_at: string;
+  notes?: LectureNotes | null;
+  sample?: boolean;
+}
+export interface Doubt {
+  id: string;
+  question: string;
+  in_lecture: boolean;
+  answer: string;
+  timestamps: number[];
+  outside_answer: string;
+  created_at: string;
+}
+export interface StudyStatus {
+  enabled: boolean;
+  max_minutes: number;
+  languages: string[];
+  sample_id: string | null;
+}
+export interface StudyUsage {
+  video_minutes_used: number;
+  video_minutes_limit: number;
+  site_minutes_left: number;
+  doubts_used: number;
+  doubts_limit: number;
+  resets_at_ist: string;
 }

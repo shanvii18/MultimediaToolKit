@@ -205,6 +205,23 @@ class Settings(BaseSettings):
     CLOUDFLARE_TTS_FALLBACK_MODEL: str = "@cf/myshell-ai/melotts"  # deprecated by Cloudflare on 2026-11-20
     CLOUDFLARE_ASR_MODEL: str = "@cf/openai/whisper-large-v3-turbo"
     CLOUD_ASR_MAX_BYTES: int = 20_000_000
+
+    # ---- Lecture to Notes (/study, D61) ----
+    # The Gemini API reads public YouTube lectures by URL (no download, no transcript scraping).
+    # Free tier: 8 hours of YouTube video a day for the whole API key, so usage is counted per day.
+    GEMINI_LECTURE_MODEL: str = "gemini-flash-lite-latest"
+    LECTURE_PROMPT_VERSION: str = "v1"
+    LECTURE_MAX_SECONDS: int = 3600  # version 1: lectures up to 60 minutes
+    LECTURE_SECTION_SECONDS: int = 900  # long lectures are read in 15-minute sections, then combined
+    LECTURE_VIDEO_FPS: float = 0.2  # one frame every 5 s: slides are still readable, ~4x fewer tokens
+    LECTURE_PROJECT_DAILY_SECONDS: int = 7 * 3600  # keep 1 h of the 8 h free allowance spare
+    LECTURE_USER_DAILY_SECONDS: int = 3600  # new lecture video per user per day (cached ones are free)
+    LECTURE_DOUBTS_PER_DAY: int = 20
+    LECTURE_JOB_MAX_SECONDS: int = 1500  # a lecture job reads several sections; each one is saved
+    LECTURE_UPLOAD_MAX_BYTES: int = 300 * 1024 * 1024
+    YOUTUBE_API_KEY: str = ""  # optional (free): exact length and privacy before any Gemini call
+    LECTURE_SAMPLE_ID: str = ""  # a finished lecture shown at /study without an account
+    LECTURE_FAKE_AI: bool = False  # browser tests only: scripted answers; ignored outside development
     # After a provider failure (5xx / 429 / network) AI modes show "temporarily unavailable" this long.
     AI_FAILURE_COOLDOWN_SECONDS: int = 180
     HF_API_TOKEN: str = ""

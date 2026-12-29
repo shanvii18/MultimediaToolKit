@@ -1,0 +1,15 @@
+[
+  {
+    "url": "https://www.youtube.com/watch?v=REPLACE_WITH_A_PUBLIC_LECTURE",
+    "subject": "Data Structures",
+    "language": "english",
+    "key_points": [
+      "Write 5-10 points the lecture really teaches, in your own words",
+      "Binary search needs a sorted array"
+    ],
+    "doubts": [
+      { "q": "A question the lecture answers", "in_lecture": true },
+      { "q": "A question it does not cover, e.g. what is photosynthesis?", "in_lecture": false }
+    ]
+  }
+]

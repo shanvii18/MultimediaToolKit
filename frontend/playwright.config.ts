@@ -71,6 +71,7 @@ export default defineConfig({
         SMTP_PORT: "2525",
         SMTP_STARTTLS: "false",
         AI_PROVIDER: "none",
+        LECTURE_FAKE_AI: "true", // scripted Gemini stand-in for /study (development only)
         CLOUD_SPEECH: "false",
       },
     },

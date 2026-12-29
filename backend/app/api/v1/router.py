@@ -299,6 +299,8 @@ def create_job(
     spec = get_spec(payload.tool)
     if spec is None:
         raise HTTPException(status_code=400, detail=f"Unknown conversion '{payload.tool}'.")
+    if spec.category == "study":  # lectures have their own checks and limits (D61)
+        raise HTTPException(status_code=400, detail="Start lecture notes from /api/v1/study/lectures.")
     guest_ip_hash = None
     if guests.is_guest(user):
         from app.api.v1.auth import client_ip
@@ -385,7 +387,7 @@ def list_jobs(db: Session = Depends(get_db), user: User = Depends(get_current_us
     return (
         db.query(Job)
         .options(joinedload(Job.outputs).joinedload(JobOutput.asset))
-        .filter(owned_by(Job.user_id, user))
+        .filter(owned_by(Job.user_id, user), Job.tool != "lecture_to_notes")  # lectures live in /study
         .order_by(Job.created_at.desc())
         .all()
     )

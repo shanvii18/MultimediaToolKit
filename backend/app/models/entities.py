@@ -221,3 +221,78 @@ class Visitor(Base):
     visits: Mapped[int] = mapped_column(Integer, default=1)
     ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True, index=True)
+
+
+class Lecture(Base):
+    """One lecture turned into notes (/study, 0008). YouTube results are shared by cache_key; uploads never."""
+
+    __tablename__ = "lectures"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    source: Mapped[str] = mapped_column(String(16))  # youtube | upload
+    video_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    asset_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("assets.id"), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str] = mapped_column(String(16))
+    subject: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    prompt_version: Mapped[str] = mapped_column(String(16))
+    cache_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    step: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    notes: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # short, long, diagrams, questions
+    video_seconds_used: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    sections: Mapped[list[LectureSection]] = relationship(
+        back_populates="lecture", cascade="all, delete-orphan", order_by="LectureSection.idx"
+    )
+
+
+class LectureSection(Base):
+    """One 15-minute part of a lecture. Saved as soon as it is read, so a retry continues from here."""
+
+    __tablename__ = "lecture_sections"
+    __table_args__ = (Index("ix_lecture_sections_lecture_idx", "lecture_id", "idx", unique=True),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    lecture_id: Mapped[str] = mapped_column(String(36), ForeignKey("lectures.id"), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    start_seconds: Mapped[int] = mapped_column(Integer)
+    end_seconds: Mapped[int] = mapped_column(Integer)
+    transcript: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)  # [{t, text}]
+    notes: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    lecture: Mapped[Lecture] = relationship(back_populates="sections")
+
+
+class LectureDoubt(Base):
+    """A question asked about a lecture and the answer, with the timestamps it was based on."""
+
+    __tablename__ = "lecture_doubts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    lecture_id: Mapped[str] = mapped_column(String(36), ForeignKey("lectures.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiUsage(Base):
+    """Daily AI usage per user ("" = the whole project), for the free-tier limits of Lecture to Notes."""
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (Index("ix_ai_usage_day_user_kind", "day", "user_id", "kind", unique=True),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    day: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD in Pacific time (Gemini's daily reset)
+    user_id: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(32))  # youtube_seconds | requests | doubts
+    amount: Mapped[int] = mapped_column(Integer, default=0)
