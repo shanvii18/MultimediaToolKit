@@ -487,3 +487,21 @@ def test_demo_ai_is_never_used_in_production(monkeypatch):
     assert isinstance(ai_module.get_ai(), ai_module.GeminiLectureAI)
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")
     assert not isinstance(ai_module.get_ai(), ai_module.GeminiLectureAI)
+
+
+def test_clock_timestamps_from_video_replies_become_seconds():
+    assert clean._t("01:15", 0, 10_000) == 75
+    assert clean._t("1:02:03", 0, 10_000) == 3723
+    assert clean._t("10:25", 0, 700) == 625
+    assert clean._t(75, 0, 100) == 75
+    for bad in ("1:75", "a:b", "1:2:3:4", "-1:10"):
+        assert clean._t(bad, 0, 10_000) is None
+    raw = {"transcript": [{"t": "10:25", "text": "This is all about binary search."}], "topics": []}
+    assert clean.section(raw, 0, 633, 633)["transcript"] == [{"t": 625, "text": "This is all about binary search."}]
+
+
+def test_video_prompt_asks_for_clock_timestamps():
+    from app.services.lectures import prompts
+
+    text = prompts.section_from_video(900, 1800, "hinglish", None)
+    assert '"t": "01:15"' in text and '"15:00"' in text and '"30:00"' in text

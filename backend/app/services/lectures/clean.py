@@ -13,9 +13,18 @@ def _s(value: Any, limit: int = 2000) -> str:
 
 
 def _t(value: Any, low: int, high: int) -> int | None:
-    """A timestamp in seconds, or None when missing or outside [low, high]."""
+    """A timestamp in seconds, or None when missing or outside [low, high].
+    Accepts seconds (75, "75") and clock text ("01:15", "1:02:03")."""
     try:
-        t = int(float(value))
+        if isinstance(value, str) and ":" in value:
+            parts = [float(p) for p in value.strip().split(":")]
+            if len(parts) > 3 or any(p < 0 for p in parts) or any(p >= 60 for p in parts[1:]):
+                return None
+            t = 0
+            for p in parts:
+                t = t * 60 + int(p)
+        else:
+            t = int(float(value))
     except (TypeError, ValueError):
         return None
     return t if low <= t <= high else None

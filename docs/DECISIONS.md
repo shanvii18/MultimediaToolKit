@@ -397,3 +397,8 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
   - **Timestamps:** accuracy is whatever Gemini gives; `scripts/eval_lectures.py` measures it on five lectures you choose.
   - **PDF:** "Download PDF" uses the browser's print-to-PDF with an A5 layout (sharp, searchable text), not a generated file.
   - **Who can use it:** guests can't make notes, because it uses hosted AI (D59).
+
+### D62. Lecture video timestamps are asked for as "MM:SS" text
+- **Found by:** the first real Gemini run (Gate Smashers, "Binary Search", 10:33). Asked for whole seconds, Gemini glued minutes and seconds together: the closing line at 10:25 came back as `1025`, past the video's 633 s, so most timestamps would have been dropped or misplaced.
+- **Decision:** the video prompt now asks for `"MM:SS"` (or `"H:MM:SS"`) strings, and `clean._t` converts clock text to seconds; plain numbers still work. The prompt also asks for a topic every 1-3 minutes, all text in the chosen language, and counts partly covered doubts as "in the lecture". `LECTURE_PROMPT_VERSION` is now `v2`, so old cached notes are not reused.
+- **Result of the rerun:** 4 Hinglish topics at 0:00, 0:52, 1:59 and 6:17, a valid flowchart, 12 exam questions, and every timestamp inside the video. Tests cover the clock parsing.
