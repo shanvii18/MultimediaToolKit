@@ -59,7 +59,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", '"Segoe UI"', "Roboto", "sans-serif"],
-        display: ["var(--font-sans)", "sans-serif"],
+        display: ["var(--font-display)", "Georgia", "serif"],
         mono: ["var(--font-mono)", "ui-monospace", "Consolas", "monospace"],
       },
     },

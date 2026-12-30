@@ -22,12 +22,25 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings: Chakra Petch, upper-case, everywhere (D57). */
+/* Headings: Instrument Serif, sentence case; highlighted words in italics (D65). */
 h1, h2 {
-  font-family: var(--font-sans), sans-serif;
-  text-transform: uppercase;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400 !important;
+  text-transform: none !important;
+  letter-spacing: -0.01em;
+}
+h1 .glow-text, h2 .glow-text { font-style: italic; }
+
+/* The home-page hero keeps its original angular look (Chakra Petch, upper-case, JetBrains Mono). */
+.hero-classic { font-family: var(--font-hero), var(--font-sans), sans-serif; }
+.hero-classic h1, .hero-classic h2 {
+  font-family: var(--font-hero), sans-serif;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
   letter-spacing: 0.01em;
 }
+.hero-classic .glow-text { font-style: normal; }
+.hero-classic .font-mono { font-family: var(--font-hero-mono), ui-monospace, monospace; }
 
 /* Landing-page effects: scanlines and a slow light sweep. */
 .scanlines {

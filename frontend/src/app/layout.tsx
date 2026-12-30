@@ -3,27 +3,48 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { AppShell } from "@/components/shell/AppShell";
 
-// One angular face for UI text and headings, a monospace for data and labels (D57).
+// Editorial type (D65): Geist for text and UI, Instrument Serif for headings, Geist Mono for labels and
+// data. The home-page hero keeps its original angular face (Chakra Petch + JetBrains Mono).
 // The font files ship with the app (latin subset, SIL OFL 1.1, see ./fonts), so the build never
 // downloads from Google Fonts; that download failed intermittently in CI.
 const uiFont = localFont({
+  src: [{ path: "./fonts/Geist-Variable.woff2", weight: "100 900", style: "normal" }],
+  variable: "--font-sans",
+  display: "swap",
+});
+const displayFont = localFont({
+  src: [
+    { path: "./fonts/InstrumentSerif-Regular.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/InstrumentSerif-Italic.woff2", weight: "400", style: "italic" },
+  ],
+  variable: "--font-display",
+  display: "swap",
+});
+const monoFont = localFont({
+  src: [{ path: "./fonts/GeistMono-Variable.woff2", weight: "100 900", style: "normal" }],
+  variable: "--font-mono",
+  display: "swap",
+});
+const heroFont = localFont({
   src: [
     { path: "./fonts/ChakraPetch-400.woff2", weight: "400", style: "normal" },
     { path: "./fonts/ChakraPetch-500.woff2", weight: "500", style: "normal" },
     { path: "./fonts/ChakraPetch-600.woff2", weight: "600", style: "normal" },
     { path: "./fonts/ChakraPetch-700.woff2", weight: "700", style: "normal" },
   ],
-  variable: "--font-sans",
+  variable: "--font-hero",
   display: "swap",
+  preload: false,
 });
-const monoFont = localFont({
+const heroMonoFont = localFont({
   src: [
     { path: "./fonts/JetBrainsMono-400.woff2", weight: "400", style: "normal" },
     { path: "./fonts/JetBrainsMono-500.woff2", weight: "500", style: "normal" },
     { path: "./fonts/JetBrainsMono-700.woff2", weight: "700", style: "normal" },
   ],
-  variable: "--font-mono",
+  variable: "--font-hero-mono",
   display: "swap",
+  preload: false,
 });
 
 const SITE_TITLE = "MultimediaToolKit: free online media converter";
@@ -65,7 +86,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark ${uiFont.variable} ${monoFont.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${uiFont.variable} ${displayFont.variable} ${monoFont.variable} ${heroFont.variable} ${heroMonoFont.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

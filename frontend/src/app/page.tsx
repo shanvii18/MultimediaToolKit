@@ -108,7 +108,7 @@ export default function LandingPage() {
   return (
     <div className="always-dark overflow-hidden bg-[#030303]">
       {/* ---------- Hero ---------- */}
-      <section className="relative isolate min-h-[calc(100vh-4rem)] flex flex-col">
+      <section className="hero-classic relative isolate min-h-[calc(100vh-4rem)] flex flex-col">
         <div className="absolute inset-0 -z-10 pointer-events-none" aria-hidden>
           <NeuralCanvas className="absolute inset-0 w-full h-full" />
           <div className="sweep" />
@@ -219,7 +219,7 @@ export default function LandingPage() {
               <span className="text-slate-600">One click away.</span>
             </h2>
           </div>
-          <p className="font-mono text-sm text-slate-500 max-w-sm">Rows: what you have. Columns: what you want. Pick a cell.</p>
+          <p className="text-base text-slate-500 max-w-sm">Rows: what you have. Columns: what you want. Pick a cell.</p>
         </Reveal>
 
         <Reveal delay={120} className="overflow-x-auto -mx-6 px-6">
@@ -271,8 +271,8 @@ export default function LandingPage() {
           {STEPS.map((s, i) => (
             <Reveal key={s.n} delay={i * 120} className="space-y-3">
               <div className="font-bold text-6xl text-transparent [-webkit-text-stroke:1.5px_#FF1F3D]">{s.n}</div>
-              <h3 className="font-bold text-xl uppercase tracking-[0.15em] text-white">{s.title}</h3>
-              <p className="font-mono text-sm text-slate-500 leading-7">{s.body}</p>
+              <h3 className="font-display text-3xl text-white">{s.title}</h3>
+              <p className="text-base text-slate-500 leading-7">{s.body}</p>
             </Reveal>
           ))}
         </div>
@@ -286,7 +286,7 @@ export default function LandingPage() {
             How it&apos;s <span className="text-crimson-500 glow-text">built.</span>
           </h2>
         </Reveal>
-        <Reveal delay={60} className="grid md:grid-cols-2 gap-x-10 gap-y-3 font-mono text-sm text-slate-400 leading-7">
+        <Reveal delay={60} className="grid md:grid-cols-2 gap-x-10 gap-y-3 text-base text-slate-400 leading-7">
           {BUILT_WITH.map((line) => (
             <p key={line} className="flex gap-3">
               <span className="text-crimson-500">▸</span>
@@ -298,7 +298,7 @@ export default function LandingPage() {
           {STATS.map((s) => (
             <div key={s.label} className="bg-[#050505] p-7 space-y-2">
               <div className="font-bold text-5xl text-white">{s.value}</div>
-              <p className="font-mono text-xs text-slate-500 leading-6">{s.label}</p>
+              <p className="text-sm text-slate-500 leading-6">{s.label}</p>
             </div>
           ))}
         </Reveal>
