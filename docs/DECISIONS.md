@@ -418,3 +418,9 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Sign-in on a cold server:** sign-in and sign-up first wake the server with a retried `GET /health` (about 50 s of retries) and then send the one POST with a 60 s limit. The login page starts waking the server when it opens and shows "Waking up the server…". Before, a cold start gave "The server took too long to answer".
 - **Study page:** clicking "Make my notes" right after a page load waits for the account to load instead of showing the sign-up box to a signed-in user.
 - Footer line about counting anonymous visits removed at the owner's request; visitor counting itself is unchanged.
+
+### D65. Editorial type outside the hero: Instrument Serif headings, Geist text, Geist Mono labels
+- The owner felt the all-caps angular face with monospace body text looked machine-made. Of five previews (poster, modern studio, editorial, art school, wide tech) the owner chose **editorial**: Instrument Serif for headings (sentence case, highlighted words in italics), Geist for text and UI, Geist Mono for small labels and data. Body paragraphs are no longer monospace.
+- **The home-page hero and the top bar are unchanged** at the owner's request: they keep Chakra Petch and JetBrains Mono through the `.hero-classic` scope, with every animation untouched.
+- All fonts ship with the app (latin subset, SIL OFL 1.1, licence files in `frontend/src/app/fonts`); the hero fonts are not preloaded.
+- The convert-catalogue snapshot (D58) had its "→" arrows stored with broken encoding ("â†'"), visible while the server woke up; it was regenerated from the live API.

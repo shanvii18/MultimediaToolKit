@@ -75,7 +75,7 @@ export function StudyShowcase() {
             <br />
             <span className="text-crimson-500 glow-text">Exam notes out.</span>
           </h2>
-          <p className="font-mono text-sm leading-7 text-slate-400 max-w-lg">
+          <p className="text-base leading-7 text-slate-400 max-w-lg">
             Paste a YouTube lecture (up to 60 minutes) and get short notes, detailed notes, mind maps, flowcharts and exam
             questions, in Hinglish, Hindi or English. Every section has a timestamp you can click.
           </p>

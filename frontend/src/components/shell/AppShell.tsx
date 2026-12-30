@@ -125,7 +125,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased selection:bg-crimson-500 selection:text-white">
-      <header className="always-dark sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+      <header className="hero-classic always-dark sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 flex items-center gap-3 sm:gap-6">
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0" aria-label="MultimediaToolKit home">
             <BrandMark />
