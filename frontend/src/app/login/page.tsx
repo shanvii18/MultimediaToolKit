@@ -18,6 +18,16 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
 
+  const [waking, setWaking] = useState(false);
+
+  useEffect(() => {
+    // Start waking the free server as soon as the page opens, while the visitor types.
+    ApiClient.wakeServer();
+    const onStatus = (e: Event) => setWaking((e as CustomEvent).detail === "waking");
+    window.addEventListener("mtk:backend-status", onStatus);
+    return () => window.removeEventListener("mtk:backend-status", onStatus);
+  }, []);
+
   useEffect(() => {
     try {
       if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup");
@@ -179,7 +189,7 @@ export default function LoginPage() {
           ) : (
             <LogIn className="h-4 w-4" />
           )}
-          <span>{busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}</span>
+          <span>{busy ? (waking ? "Waking up the server…" : "Please wait…") : mode === "signup" ? "Create account" : "Sign in"}</span>
         </button>
       </form>
       <p className="text-xs text-slate-500 text-center">

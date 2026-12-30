@@ -44,7 +44,10 @@ export default function StudyPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || (!url.trim() && !file)) return;
-    if (isAccountless(me)) {
+    // Right after a page load the account may still be loading: ask once instead of showing "sign up".
+    let who = me;
+    if (!who && ApiClient.isSignedIn()) who = await ApiClient.getMe(true).catch(() => null);
+    if (isAccountless(who)) {
       setPrompt("Lecture notes use Google's Gemini AI, so they need a free account. Your link stays here.");
       return;
     }

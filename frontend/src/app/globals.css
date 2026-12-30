@@ -103,6 +103,20 @@ html.light .shadow-crimson-500\/25 { --tw-shadow-color: rgba(184, 10, 36, 0.18);
 html.light .text-crimson-300, html.light .text-crimson-400 { color: #B80A24 !important; }
 html.light .text-emerald-300, html.light .text-emerald-400 { color: #15803D !important; }
 html.light pre { background-color: #F4F4F5 !important; color: #1e293b !important; }
+/* The home page is always dark (it is drawn on near-black), so undo the light re-mapping inside it. */
+html.light .always-dark .text-white, html.light .always-dark .hover\:text-white:hover { color: #ffffff !important; }
+html.light .always-dark .bg-slate-950 { background-color: #050505 !important; }
+html.light .always-dark .bg-slate-900 { background-color: #0E0E10 !important; }
+html.light .always-dark .bg-slate-800 { background-color: #1C1C1F !important; }
+html.light .always-dark .border-slate-800 { border-color: #1C1C1F !important; }
+html.light .always-dark .border-slate-700 { border-color: #2E2E33 !important; }
+html.light .always-dark .text-slate-200 { color: #E4E4E7 !important; }
+html.light .always-dark .text-slate-300 { color: #D4D4D8 !important; }
+html.light .always-dark .text-slate-400 { color: #A1A1AA !important; }
+html.light .always-dark .text-slate-500 { color: #71717A !important; }
+html.light .always-dark .text-slate-600 { color: #52525B !important; }
+html.light .always-dark .text-crimson-300 { color: #FF8A9A !important; }
+html.light .always-dark .text-crimson-400 { color: #FF4D63 !important; }
 
 /* Lecture notes "Download PDF" (D61): a light, phone-sized layout with every section printed. */
 @media print {

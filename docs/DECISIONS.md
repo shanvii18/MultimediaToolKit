@@ -411,3 +411,10 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Detailed notes:** each flowchart sits under the topic it belongs to (by timestamp). The PDF shows the mind map and diagrams once, in the short notes.
 - **Memory tricks** are labelled as memory aids; the prompt forbids adding facts.
 - Prompt version `v3`; the notes language is now stated first in each prompt (one run had come back in English).
+
+### D64. Radial mind map, Study mode on the home page, and sign-in that waits for a sleeping server
+- **Mind map** is now radial, like revision-guide mind maps: the main idea in a circle, numbered sub-topic cards on both sides, joined by curved coloured SVG lines measured from the real card positions. The layout follows the map's own width (radial from 600 px, otherwise one column with a trunk), so it works beside the video, on phones and in print.
+- **Home page** has a Study mode section (feature list, 3-step flow, and the real mind-map component with an example from a real run) and a "New" link in the hero. The home page and the top bar stay dark in light mode (`.always-dark`), which also fixes headings that were dark-on-dark there.
+- **Sign-in on a cold server:** sign-in and sign-up first wake the server with a retried `GET /health` (about 50 s of retries) and then send the one POST with a 60 s limit. The login page starts waking the server when it opens and shows "Waking up the server…". Before, a cold start gave "The server took too long to answer".
+- **Study page:** clicking "Make my notes" right after a page load waits for the account to load instead of showing the sign-up box to a signed-in user.
+- Footer line about counting anonymous visits removed at the owner's request; visitor counting itself is unchanged.
