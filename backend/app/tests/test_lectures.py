@@ -409,12 +409,25 @@ def test_mermaid_is_built_safely():
         "nodes": [{"id": "end", "label": 'Say "hi" [x] <script>'}, {"id": "b", "label": "B"}],
         "edges": [{"from": "end", "to": "b", "label": "a|b"}],
     }
-    assert diagrams.to_mermaid(graph).splitlines() == [
+    lines = diagrams.to_mermaid(graph).splitlines()
+    assert lines[:4] == [
         "flowchart TD",
-        '  n1["Say hi [x] script"]',  # our own ids (a node called "end" would break Mermaid), no special characters
-        '  n2["B"]',
+        '  n1(["Say hi [x] ‹script›"])',  # our own ids (a node called "end" would break Mermaid), no special characters
+        '  n2(["B"])',  # start and end nodes are rounded pills
         '  n1 -->|"a b"| n2',
     ]
+    assert "  class n1 c0" in lines and "  class n2 c1" in lines  # soft colours, one per node
+    middle = {
+        "nodes": [
+            {"id": "a", "label": "Start"},
+            {"id": "b", "label": "Found?"},
+            {"id": "c", "label": "Step"},
+            {"id": "d", "label": "End"},
+        ],
+        "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}, {"from": "c", "to": "d"}],
+    }
+    m = diagrams.to_mermaid(middle).splitlines()
+    assert '  n2{"Found?"}' in m and '  n3("Step")' in m  # decision diamond, rounded step
     assert diagrams.problem({"nodes": [{"id": "a", "label": "A"}], "edges": []}) is not None
 
 
@@ -505,3 +518,85 @@ def test_video_prompt_asks_for_clock_timestamps():
 
     text = prompts.section_from_video(900, 1800, "hinglish", None)
     assert '"t": "01:15"' in text and '"15:00"' in text and '"30:00"' in text
+
+
+def test_mind_map_is_cleaned_and_built_from_topics_when_missing():
+    raw = {
+        "center": "Sorting",
+        "branches": [
+            {"label": "Merge", "t": "x", "children": ["split", "", 5]},
+            {"label": "Quick", "t": 9999, "children": []},
+            "junk",
+        ],
+    }
+    mm = clean.mind_map(raw, 600)
+    assert mm == {
+        "center": "Sorting",
+        "branches": [
+            {"label": "Merge", "t": None, "children": ["split"]},
+            {"label": "Quick", "t": None, "children": []},
+        ],
+    }
+    assert clean.mind_map({"center": "x", "branches": [{"label": "only one"}]}, 600) is None
+    topics = [{"title": "A", "t": 1, "points": ["p1", "p2", "p3", "p4"]}, {"title": "B", "t": 9, "points": []}]
+    assert clean.mind_map_from_topics("Lec", topics) == {
+        "center": "Lec",
+        "branches": [{"label": "A", "t": 1, "children": ["p1", "p2", "p3"]}, {"label": "B", "t": 9, "children": []}],
+    }
+
+
+def test_notes_have_mind_map_memory_tricks_and_lecture_flowcharts(setup, worker):
+    fake = setup
+    original = fake.text_json
+
+    def with_extras(system, prompt):
+        out = original(system, prompt)
+        if "<topics>" in prompt:
+            out["mind_map"] = {
+                "center": "Binary search",
+                "branches": [
+                    {"label": "Conditions", "t": 15, "children": ["Sorted array"]},
+                    {"label": "Steps", "t": 300, "children": ["Find mid"]},
+                ],
+            }
+            out["memory_tricks"] = [{"trick": "Half karo", "helps_with": "search space"}, {"trick": ""}]
+            out["flowcharts"] = [
+                {
+                    "title": "Loop",
+                    "t": 300,
+                    "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                    "edges": [{"from": "a", "to": "b"}],
+                },
+                {
+                    "title": "Loop",
+                    "t": 300,
+                    "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                    "edges": [{"from": "a", "to": "b"}],
+                },  # a repeat is dropped
+            ]
+        return out
+
+    fake.text_json = with_extras
+    h = account()
+    lid = make(h).json()["id"]
+    run_jobs(worker)
+    notes = lecture(h, lid)["notes"]
+    assert notes["mind_map"]["center"] == "Binary search" and len(notes["mind_map"]["branches"]) == 2
+    assert notes["memory_tricks"] == [{"trick": "Half karo", "helps_with": "search space"}]
+    titles = [d["title"] for d in notes["diagrams"]]
+    assert titles.count("Loop") == 1 and all(d["mermaid"] for d in notes["diagrams"] if d["title"] == "Loop")
+
+
+def test_mind_map_falls_back_to_the_topics(worker):
+    h = account()
+    lid = make(h).json()["id"]
+    run_jobs(worker)
+    notes = lecture(h, lid)["notes"]
+    assert notes["mind_map"] and len(notes["mind_map"]["branches"]) >= 2
+    assert notes["memory_tricks"] == []
+
+
+def test_comparison_signs_survive_in_diagram_labels():
+    assert diagrams._label("item > A[mid]") == "item › A[mid]"
+    assert diagrams._label("B <= E and x != y, a == b") == "B ≤ E and x ≠ y, a = b"
+    assert diagrams._label('<img src=x onerror="alert(1)">') == "‹img src=x onerror= alert(1) ›"

@@ -697,6 +697,16 @@ export interface ExamQuestion {
   a: string;
   t: number | null;
 }
+export interface LectureDiagram {
+  title: string;
+  t: number | null;
+  mermaid: string | null;
+  points: string[];
+}
+export interface MindMap {
+  center: string;
+  branches: { label: string; t: number | null; children: string[] }[];
+}
 export interface LectureNotes {
   title: string;
   duration_seconds: number;
@@ -707,7 +717,9 @@ export interface LectureNotes {
     formulas: Formula[];
   };
   long: LectureTopic[];
-  diagrams: { title: string; t: number | null; mermaid: string | null; points: string[] }[];
+  diagrams: LectureDiagram[];
+  mind_map?: MindMap | null;
+  memory_tricks?: { trick: string; helps_with: string }[];
   questions: { two_marks: ExamQuestion[]; five_marks: ExamQuestion[]; ten_marks: ExamQuestion[] };
   coverage_note: string | null;
 }

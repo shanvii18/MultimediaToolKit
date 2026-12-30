@@ -402,3 +402,12 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
 - **Found by:** the first real Gemini run (Gate Smashers, "Binary Search", 10:33). Asked for whole seconds, Gemini glued minutes and seconds together: the closing line at 10:25 came back as `1025`, past the video's 633 s, so most timestamps would have been dropped or misplaced.
 - **Decision:** the video prompt now asks for `"MM:SS"` (or `"H:MM:SS"`) strings, and `clean._t` converts clock text to seconds; plain numbers still work. The prompt also asks for a topic every 1-3 minutes, all text in the chosen language, and counts partly covered doubts as "in the lecture". `LECTURE_PROMPT_VERSION` is now `v2`, so old cached notes are not reused.
 - **Result of the rerun:** 4 Hinglish topics at 0:00, 0:52, 1:59 and 6:17, a valid flowchart, 12 exam questions, and every timestamp inside the video. Tests cover the clock parsing.
+
+### D63. Short notes get a mind map, flowcharts and memory tricks; detailed notes place diagrams by topic
+- **Asked for:** two kinds of notes: short notes full of visuals (flowcharts, diagrams, a mind map) and detailed notes with everything.
+- **Decision:** the one revision-sheet call now also returns a `mind_map` (main idea, 3-7 branches, short children), 1-3 lecture-wide `flowcharts` and 2-5 `memory_tricks`. No extra Gemini calls, so no extra quota. Tabs are now Short notes, Detailed notes, Questions, Ask a doubt.
+- **Mind map in plain HTML, not Mermaid:** it cannot fail to draw, wraps to one column on phones and prints. If the model gives none (or for notes saved earlier), it is built from the topics.
+- **Flowcharts:** pastel node colours, rounded steps, pills for start/end and diamonds for questions; comparison signs (`>`, `<=`, `!=`) become look-alike symbols instead of being stripped, so "item > A[mid]" keeps its meaning. At most 6 per lecture, repeats dropped, two repair attempts at most.
+- **Detailed notes:** each flowchart sits under the topic it belongs to (by timestamp). The PDF shows the mind map and diagrams once, in the short notes.
+- **Memory tricks** are labelled as memory aids; the prompt forbids adding facts.
+- Prompt version `v3`; the notes language is now stated first in each prompt (one run had come back in English).

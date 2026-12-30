@@ -176,10 +176,11 @@ test("lecture to notes: a link becomes notes, diagrams, questions and answered d
 
   await expect(page.getByRole("tab", { name: "Short notes" })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("Array sorted hona chahiye").first()).toBeVisible();
-  await page.getByRole("tab", { name: "Long notes" }).click();
+  await expect(page.locator(".mind-map").first()).toBeVisible(); // the mind map
+  await expect(page.getByText("Half karo, phir half karo")).toBeVisible(); // a memory trick
+  await expect(page.locator("figure svg").first()).toBeVisible({ timeout: 30_000 }); // a flowchart drew
+  await page.getByRole("tab", { name: "Detailed notes" }).click();
   await expect(page.locator(".katex").first()).toBeVisible(); // the formula rendered
-  await page.getByRole("tab", { name: "Diagrams" }).click();
-  await expect(page.locator("figure svg").first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Questions" }).click();
   await expect(page.getByRole("heading", { name: "2 marks" })).toBeVisible();
 

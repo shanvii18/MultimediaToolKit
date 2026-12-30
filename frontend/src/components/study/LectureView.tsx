@@ -2,19 +2,51 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Clock, Download, Loader2, MessageCircleQuestion, RefreshCw, Send } from "lucide-react";
-import { ApiClient, describeError, type Doubt, type ExamQuestion, type LectureData } from "@/services/apiClient";
+import { Clock, Download, Lightbulb, Loader2, MessageCircleQuestion, RefreshCw, Send } from "lucide-react";
+import {
+  ApiClient,
+  describeError,
+  type Doubt,
+  type ExamQuestion,
+  type LectureData,
+  type LectureDiagram,
+  type LectureTopic,
+} from "@/services/apiClient";
 import { Formula } from "@/components/study/Formula";
 import { MermaidDiagram } from "@/components/study/MermaidDiagram";
+import { MindMap, mindMapFor } from "@/components/study/MindMap";
 
-type Tab = "short" | "long" | "diagrams" | "questions" | "doubts";
+type Tab = "short" | "long" | "questions" | "doubts";
 const TABS: [Tab, string][] = [
   ["short", "Short notes"],
-  ["long", "Long notes"],
-  ["diagrams", "Diagrams"],
+  ["long", "Detailed notes"],
   ["questions", "Questions"],
   ["doubts", "Ask a doubt"],
 ];
+
+/** Which topic each diagram belongs under (by time); the rest go at the end. */
+function placeDiagrams(topics: LectureTopic[], diagrams: LectureDiagram[]) {
+  const byTopic = new Map<number, LectureDiagram[]>();
+  const rest: LectureDiagram[] = [];
+  for (const d of diagrams) {
+    let at = -1;
+    if (d.t !== null) topics.forEach((t, i) => t.t !== null && t.t <= d.t! + 5 && (at = i));
+    if (at < 0) rest.push(d);
+    else byTopic.set(at, [...(byTopic.get(at) || []), d]);
+  }
+  return { byTopic, rest };
+}
+
+function DiagramFigure({ d, onSeek }: { d: LectureDiagram; onSeek: (t: number) => void }) {
+  return (
+    <figure className="space-y-2 break-inside-avoid">
+      <figcaption className="font-semibold text-white flex flex-wrap items-center gap-2">
+        {d.title} <Stamp t={d.t} onSeek={onSeek} />
+      </figcaption>
+      <MermaidDiagram code={d.mermaid} points={d.points} />
+    </figure>
+  );
+}
 // Reasons where trying again can help (the finished parts are kept).
 const RETRYABLE = new Set(["ai_quota", "ai_failed", "quota_user", "quota_project", "internal"]);
 
@@ -241,6 +273,10 @@ export function LectureView({ initial }: { initial: LectureData }) {
   };
 
   const notes = lecture.notes;
+  const mindMap = notes ? mindMapFor(notes.mind_map, notes.title || lecture.title || "", notes.long) : null;
+  const tricks = notes?.memory_tricks || [];
+  const placed = notes ? placeDiagrams(notes.long, notes.diagrams) : null;
+  const stamp = (t: number | null | undefined) => <Stamp t={t} onSeek={onSeek} />;
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6 lecture-print">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -333,6 +369,16 @@ export function LectureView({ initial }: { initial: LectureData }) {
             <section className={tab === "short" ? "space-y-4" : "hidden print:block space-y-4"}>
               <h2 className="hidden print:block text-xl font-bold">Short notes</h2>
               {notes.short.summary && <p className="text-slate-200 leading-relaxed">{notes.short.summary}</p>}
+              {mindMap && <MindMap map={mindMap} stamp={stamp} />}
+              {notes.diagrams.length > 0 && (
+                <div className="space-y-5">
+                  <h3 className="text-lg font-bold text-white">Flowcharts</h3>
+                  {notes.diagrams.map((d, i) => (
+                    <DiagramFigure key={i} d={d} onSeek={onSeek} />
+                  ))}
+                </div>
+              )}
+              <h3 className="text-lg font-bold text-white">Key points</h3>
               <ul className="space-y-2">
                 {notes.short.key_points.map((k, i) => (
                   <li key={i} className="flex gap-2 items-start text-slate-200 break-inside-avoid">
@@ -342,6 +388,22 @@ export function LectureView({ initial }: { initial: LectureData }) {
                   </li>
                 ))}
               </ul>
+              {tricks.length > 0 && (
+                <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 break-inside-avoid space-y-2">
+                  <h3 className="text-sm font-bold text-amber-800 flex items-center gap-2">
+                    <Lightbulb className="h-4 w-4" /> Memory tricks
+                  </h3>
+                  <ul className="space-y-1.5 text-sm">
+                    {tricks.map((m, i) => (
+                      <li key={i}>
+                        <span className="font-semibold text-amber-950">{m.trick}</span>
+                        {m.helps_with && <span className="text-amber-800/80"> · {m.helps_with}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-amber-800/70">Memory aids only; the facts come from the lecture.</p>
+                </div>
+              )}
               {notes.short.must_remember.length > 0 && (
                 <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 break-inside-avoid">
                   <h3 className="text-sm font-bold text-white mb-2">Must remember</h3>
@@ -361,7 +423,13 @@ export function LectureView({ initial }: { initial: LectureData }) {
             </section>
 
             <section className={tab === "long" ? "space-y-6" : "hidden print:block space-y-6"}>
-              <h2 className="hidden print:block text-xl font-bold">Long notes</h2>
+              <h2 className="hidden print:block text-xl font-bold">Detailed notes</h2>
+              {/* The mind map and diagrams are already in the short notes, so the PDF shows them once. */}
+              {mindMap && (
+                <div className="print:hidden">
+                  <MindMap map={mindMap} stamp={stamp} />
+                </div>
+              )}
               {notes.long.map((topic, i) => (
                 <article key={i} className="space-y-2">
                   <h3 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
@@ -390,21 +458,21 @@ export function LectureView({ initial }: { initial: LectureData }) {
                   {topic.formulas.map((f, j) => (
                     <Formula key={j} f={f} />
                   ))}
+                  {(placed?.byTopic.get(i) || []).map((d, j) => (
+                    <div key={j} className="pt-2 print:hidden">
+                      <DiagramFigure d={d} onSeek={onSeek} />
+                    </div>
+                  ))}
                 </article>
               ))}
-            </section>
-
-            <section className={tab === "diagrams" ? "space-y-6" : "hidden print:block space-y-6"}>
-              <h2 className="hidden print:block text-xl font-bold">Diagrams</h2>
-              {notes.diagrams.length === 0 && <p className="text-sm text-slate-400">This lecture didn&apos;t need a diagram.</p>}
-              {notes.diagrams.map((d, i) => (
-                <figure key={i} className="space-y-2 break-inside-avoid">
-                  <figcaption className="font-semibold text-white flex items-center gap-2">
-                    {d.title} <Stamp t={d.t} onSeek={onSeek} />
-                  </figcaption>
-                  <MermaidDiagram code={d.mermaid} points={d.points} />
-                </figure>
-              ))}
+              {placed && placed.rest.length > 0 && (
+                <div className="space-y-5 print:hidden">
+                  <h3 className="text-lg font-bold text-white">More diagrams</h3>
+                  {placed.rest.map((d, i) => (
+                    <DiagramFigure key={i} d={d} onSeek={onSeek} />
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className={tab === "questions" ? "space-y-6" : "hidden print:block space-y-6"}>

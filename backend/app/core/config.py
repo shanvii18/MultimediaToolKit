@@ -210,7 +210,7 @@ class Settings(BaseSettings):
     # The Gemini API reads public YouTube lectures by URL (no download, no transcript scraping).
     # Free tier: 8 hours of YouTube video a day for the whole API key, so usage is counted per day.
     GEMINI_LECTURE_MODEL: str = "gemini-flash-lite-latest"
-    LECTURE_PROMPT_VERSION: str = "v2"
+    LECTURE_PROMPT_VERSION: str = "v3"
     LECTURE_MAX_SECONDS: int = 3600  # version 1: lectures up to 60 minutes
     LECTURE_SECTION_SECONDS: int = 900  # long lectures are read in 15-minute sections, then combined
     LECTURE_VIDEO_FPS: float = 0.2  # one frame every 5 s: slides are still readable, ~4x fewer tokens

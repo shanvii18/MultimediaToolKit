@@ -16,8 +16,16 @@ MAX_NODES = 12
 _BAD = re.compile(r'["`<>|#;\\]')
 
 
+# Comparison signs carry meaning in a step ("item > A[mid]"), so they become look-alike symbols Mermaid
+# can't read as markup instead of being stripped.
+_SIGNS = [("<=", "≤"), (">=", "≥"), ("!=", "≠"), ("==", "="), ("<", "‹"), (">", "›")]
+
+
 def _label(value: Any, limit: int = 60) -> str:
-    text = _BAD.sub(" ", value if isinstance(value, str) else "")
+    text = value if isinstance(value, str) else ""
+    for sign, symbol in _SIGNS:
+        text = text.replace(sign, symbol)
+    text = _BAD.sub(" ", text)
     return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
@@ -45,16 +53,45 @@ def problem(graph: Any) -> str | None:
     return None
 
 
+# Soft pastel fills with a darker border of the same colour; text stays dark for print and contrast.
+PALETTE = [
+    ("#ffe4e6", "#e11d48"),  # rose
+    ("#ffedd5", "#ea580c"),  # peach
+    ("#fef9c3", "#ca8a04"),  # lemon
+    ("#dcfce7", "#16a34a"),  # mint
+    ("#ede9fe", "#7c3aed"),  # lavender
+    ("#fce7f3", "#db2777"),  # pink
+]
+
+
 def to_mermaid(graph: dict[str, Any]) -> str:
     direction = "LR" if graph.get("direction") == "LR" else "TD"
-    ids = {n["id"]: f"n{i + 1}" for i, n in enumerate(graph["nodes"])}
+    nodes = graph["nodes"]
+    ids = {n["id"]: f"n{i + 1}" for i, n in enumerate(nodes)}
+    targets = {e["to"] for e in graph["edges"]}
+    sources = {e["from"] for e in graph["edges"]}
     lines = [f"flowchart {direction}"]
-    for n in graph["nodes"]:
-        lines.append(f'  {ids[n["id"]]}["{_label(n.get("label"))}"]')
+    for n in nodes:
+        label = _label(n.get("label"))
+        nid = ids[n["id"]]
+        if label.endswith("?"):  # a decision
+            lines.append(f'  {nid}{{"{label}"}}')
+        elif n["id"] not in targets or n["id"] not in sources:  # start or end
+            lines.append(f'  {nid}(["{label}"])')
+        else:
+            lines.append(f'  {nid}("{label}")')
     for e in graph["edges"][:30]:
         label = _label(e.get("label"), 40)
         arrow = f' -->|"{label}"| ' if label else " --> "
         lines.append(f"  {ids[e['from']]}{arrow}{ids[e['to']]}")
+    for i, (fill, stroke) in enumerate(PALETTE):
+        lines.append(f"  classDef c{i} fill:{fill},stroke:{stroke},stroke-width:2px,color:#1f2937")
+    groups: dict[int, list[str]] = {}
+    for i, n in enumerate(nodes):
+        groups.setdefault(i % len(PALETTE), []).append(ids[n["id"]])
+    for c, members in sorted(groups.items()):
+        lines.append(f"  class {','.join(members)} c{c}")
+    lines.append("  linkStyle default stroke:#9f1239,stroke-width:2px")
     return "\n".join(lines)
 
 

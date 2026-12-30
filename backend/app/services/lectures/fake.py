@@ -100,6 +100,28 @@ class DemoLectureAI:
                 "must_remember": [{"term": "O(log n)", "meaning": "har step par half"}],
                 "formulas": [],
             },
+            "mind_map": {
+                "center": "Binary Search",
+                "branches": [
+                    {"label": "Conditions", "t": 15, "children": ["Sorted array", "Random access"]},
+                    {"label": "Steps", "t": 120, "children": ["Find mid", "Compare", "Drop one half"]},
+                    {"label": "Complexity", "t": 300, "children": ["O(log n) time", "O(1) space"]},
+                ],
+            },
+            "flowcharts": [
+                {
+                    "title": "Search loop",
+                    "t": 120,
+                    "direction": "TD",
+                    "nodes": [
+                        {"id": "s", "label": "low <= high?"},
+                        {"id": "m", "label": "Find mid"},
+                        {"id": "e", "label": "Return index"},
+                    ],
+                    "edges": [{"from": "s", "to": "m", "label": "yes"}, {"from": "m", "to": "e"}],
+                }
+            ],
+            "memory_tricks": [{"trick": "Half karo, phir half karo", "helps_with": "har step par search space aadha"}],
             "questions": {
                 "two_marks": [{"q": "Binary search kya hai?", "a": "Sorted array mein half karke search.", "t": 15}],
                 "five_marks": [{"q": "Binary search ke steps likho.", "a": "low, high, mid ...", "t": 120}],
