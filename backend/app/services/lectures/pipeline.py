@@ -231,14 +231,28 @@ def _combine(ctx: JobContext, lecture: Lecture) -> None:
         raise LectureError("ai_failed", "Gemini didn't return a revision sheet. Please try again.", 502)
 
     _step(ctx, lecture, 92, "Checking diagrams")
-    drawn = []
+    # Flowcharts from each part plus the lecture-wide ones from the revision sheet; at most 6, no repeats.
+    candidates: list[tuple[Any, Any]] = []
     for s in sections:
         graph = (s.notes or {}).get("diagram")
-        if not graph:
+        if graph:
+            candidates.append((graph, graph.get("t") if isinstance(graph, dict) else None))
+    for graph in summary["flowcharts"]:
+        candidates.append((graph, clean._t(graph.get("t"), 0, duration)))
+    drawn: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    repairs = 0
+    for graph, t in candidates:
+        if len(drawn) >= 6:
+            break
+        key = (graph.get("title") or "").strip().lower() if isinstance(graph, dict) else ""
+        if key and key in seen:
             continue
-        t = graph.get("t") if isinstance(graph, dict) else None
+        if key:
+            seen.add(key)
         problem = diagrams.problem(graph)
-        if problem:  # one repair attempt, then a bulleted list
+        if problem and repairs < 2:  # one repair attempt each (two at most), then a bulleted list
+            repairs += 1
             try:
                 fixed = ai.text_json(prompts.SYSTEM, prompts.repair_diagram(graph, problem)).get("diagram")
                 usage.add(ctx.db, lecture.user_id, usage.REQUESTS, 1)
@@ -257,6 +271,8 @@ def _combine(ctx: JobContext, lecture: Lecture) -> None:
         "short": summary["short"],
         "long": long_notes,
         "diagrams": [d for d in drawn if d["mermaid"] or d["points"]],
+        "mind_map": summary["mind_map"] or clean.mind_map_from_topics(lecture.title or summary["title"], long_notes),
+        "memory_tricks": summary["memory_tricks"],
         "questions": summary["questions"],
         "coverage_note": (
             f"These notes cover the first {settings.LECTURE_MAX_SECONDS // 60} minutes of the video."

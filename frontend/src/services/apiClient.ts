@@ -246,6 +246,8 @@ export function describeError(err: unknown): string {
 
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 20000]; // ~50 s in total: covers a Render cold start
 const DEFAULT_TIMEOUT_MS = 30000;
+const AUTH_TIMEOUT_MS = 60000; // scrypt on a 0.1-CPU server right after a cold start can be slow
+let wakePromise: Promise<void> | null = null;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface RequestOpts extends RequestInit {
@@ -374,11 +376,14 @@ export class ApiClient {
     // From a guest session the token goes along, so the API keeps the guest's conversions (same account).
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    // Free hosting sleeps when idle: wake the server with a safe GET (retried for ~50 s) before the
+    // one-shot POST, so a cold start never turns into "took too long" on the sign-in button.
+    await ApiClient.wakeServer();
     const res = await sendWithRetry(
       `${API_BASE}${path}`,
       { method: "POST", headers, body: JSON.stringify({ email, password }) },
       false,
-      DEFAULT_TIMEOUT_MS,
+      AUTH_TIMEOUT_MS,
     );
     const session = (await res.json()) as AuthSession;
     setAccess(session);
@@ -523,6 +528,17 @@ export class ApiClient {
   }
 
   // Health
+  /** Wake a sleeping server; resolves once /health answers (or after the retries run out). */
+  static async wakeServer(): Promise<void> {
+    if (!wakePromise) {
+      wakePromise = sendWithRetry(`${API_BASE}/health`, { method: "GET" }, true, 20000)
+        .then(() => undefined)
+        .catch(() => undefined)
+        .finally(() => setTimeout(() => (wakePromise = null), 60000));
+    }
+    return wakePromise;
+  }
+
   static async getHealth(retry = false): Promise<{ status: string }> {
     return this.request<{ status: string }>("/health", { retry, timeoutMs: 20000 });
   }
@@ -697,6 +713,16 @@ export interface ExamQuestion {
   a: string;
   t: number | null;
 }
+export interface LectureDiagram {
+  title: string;
+  t: number | null;
+  mermaid: string | null;
+  points: string[];
+}
+export interface MindMap {
+  center: string;
+  branches: { label: string; t: number | null; children: string[] }[];
+}
 export interface LectureNotes {
   title: string;
   duration_seconds: number;
@@ -707,7 +733,9 @@ export interface LectureNotes {
     formulas: Formula[];
   };
   long: LectureTopic[];
-  diagrams: { title: string; t: number | null; mermaid: string | null; points: string[] }[];
+  diagrams: LectureDiagram[];
+  mind_map?: MindMap | null;
+  memory_tricks?: { trick: string; helps_with: string }[];
   questions: { two_marks: ExamQuestion[]; five_marks: ExamQuestion[]; ten_marks: ExamQuestion[] };
   coverage_note: string | null;
 }

@@ -17,7 +17,21 @@ export function MermaidDiagram({ code, points }: { code: string | null; points: 
     (async () => {
       try {
         const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral", flowchart: { htmlLabels: false } });
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: "base",
+          themeVariables: {
+            fontFamily: "ui-sans-serif, system-ui, sans-serif",
+            fontSize: "15px",
+            primaryColor: "#ffe4e6",
+            primaryBorderColor: "#e11d48",
+            primaryTextColor: "#1f2937",
+            lineColor: "#9f1239",
+            edgeLabelBackground: "#fff7ed",
+          },
+          flowchart: { htmlLabels: false, curve: "basis", padding: 14, nodeSpacing: 36, rankSpacing: 44 },
+        });
         await mermaid.parse(code);
         const out = await mermaid.render(id, code);
         if (!cancelled) setSvg(out.svg);
@@ -42,7 +56,7 @@ export function MermaidDiagram({ code, points }: { code: string | null; points: 
   if (!svg) return <p className="text-xs text-slate-500">Drawing the diagram…</p>;
   return (
     <div
-      className="p-3 rounded-lg bg-white overflow-x-auto [&_svg]:max-w-full [&_svg]:h-auto"
+      className="p-4 rounded-2xl bg-gradient-to-br from-rose-50 via-orange-50 to-amber-50 border border-rose-200/60 overflow-x-auto [&_svg]:max-w-full [&_svg]:h-auto"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

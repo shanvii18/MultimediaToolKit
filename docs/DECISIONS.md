@@ -397,3 +397,24 @@ Each entry: **what** we chose, **why**, and the **trade-off**. Newest phases at 
   - **Timestamps:** accuracy is whatever Gemini gives; `scripts/eval_lectures.py` measures it on five lectures you choose.
   - **PDF:** "Download PDF" uses the browser's print-to-PDF with an A5 layout (sharp, searchable text), not a generated file.
   - **Who can use it:** guests can't make notes, because it uses hosted AI (D59).
+
+### D62. Lecture video timestamps are asked for as "MM:SS" text
+- **Found by:** the first real Gemini run (Gate Smashers, "Binary Search", 10:33). Asked for whole seconds, Gemini glued minutes and seconds together: the closing line at 10:25 came back as `1025`, past the video's 633 s, so most timestamps would have been dropped or misplaced.
+- **Decision:** the video prompt now asks for `"MM:SS"` (or `"H:MM:SS"`) strings, and `clean._t` converts clock text to seconds; plain numbers still work. The prompt also asks for a topic every 1-3 minutes, all text in the chosen language, and counts partly covered doubts as "in the lecture". `LECTURE_PROMPT_VERSION` is now `v2`, so old cached notes are not reused.
+- **Result of the rerun:** 4 Hinglish topics at 0:00, 0:52, 1:59 and 6:17, a valid flowchart, 12 exam questions, and every timestamp inside the video. Tests cover the clock parsing.
+
+### D63. Short notes get a mind map, flowcharts and memory tricks; detailed notes place diagrams by topic
+- **Asked for:** two kinds of notes: short notes full of visuals (flowcharts, diagrams, a mind map) and detailed notes with everything.
+- **Decision:** the one revision-sheet call now also returns a `mind_map` (main idea, 3-7 branches, short children), 1-3 lecture-wide `flowcharts` and 2-5 `memory_tricks`. No extra Gemini calls, so no extra quota. Tabs are now Short notes, Detailed notes, Questions, Ask a doubt.
+- **Mind map in plain HTML, not Mermaid:** it cannot fail to draw, wraps to one column on phones and prints. If the model gives none (or for notes saved earlier), it is built from the topics.
+- **Flowcharts:** pastel node colours, rounded steps, pills for start/end and diamonds for questions; comparison signs (`>`, `<=`, `!=`) become look-alike symbols instead of being stripped, so "item > A[mid]" keeps its meaning. At most 6 per lecture, repeats dropped, two repair attempts at most.
+- **Detailed notes:** each flowchart sits under the topic it belongs to (by timestamp). The PDF shows the mind map and diagrams once, in the short notes.
+- **Memory tricks** are labelled as memory aids; the prompt forbids adding facts.
+- Prompt version `v3`; the notes language is now stated first in each prompt (one run had come back in English).
+
+### D64. Radial mind map, Study mode on the home page, and sign-in that waits for a sleeping server
+- **Mind map** is now radial, like revision-guide mind maps: the main idea in a circle, numbered sub-topic cards on both sides, joined by curved coloured SVG lines measured from the real card positions. The layout follows the map's own width (radial from 600 px, otherwise one column with a trunk), so it works beside the video, on phones and in print.
+- **Home page** has a Study mode section (feature list, 3-step flow, and the real mind-map component with an example from a real run) and a "New" link in the hero. The home page and the top bar stay dark in light mode (`.always-dark`), which also fixes headings that were dark-on-dark there.
+- **Sign-in on a cold server:** sign-in and sign-up first wake the server with a retried `GET /health` (about 50 s of retries) and then send the one POST with a 60 s limit. The login page starts waking the server when it opens and shows "Waking up the server…". Before, a cold start gave "The server took too long to answer".
+- **Study page:** clicking "Make my notes" right after a page load waits for the account to load instead of showing the sign-up box to a signed-in user.
+- Footer line about counting anonymous visits removed at the owner's request; visitor counting itself is unchanged.

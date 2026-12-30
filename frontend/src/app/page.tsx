@@ -2,11 +2,12 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 import { FormatIcon, FORMAT_LABELS } from "@/components/convert/ConvertUi";
 import { CoreHero } from "@/components/landing/CoreHero";
 import { NeuralCanvas } from "@/components/landing/NeuralCanvas";
 import { Reveal } from "@/components/landing/Reveal";
+import { StudyShowcase } from "@/components/landing/StudyShowcase";
 import { FORMATS, HERO_EXAMPLES, PAIR_LABELS, POPULAR_TASKS, pairId } from "@/components/landing/conversions";
 
 const STEP_MS = 2800;
@@ -105,7 +106,7 @@ export default function LandingPage() {
   const to = useScramble(example.to, 180);
 
   return (
-    <div className="overflow-hidden bg-[#030303]">
+    <div className="always-dark overflow-hidden bg-[#030303]">
       {/* ---------- Hero ---------- */}
       <section className="relative isolate min-h-[calc(100vh-4rem)] flex flex-col">
         <div className="absolute inset-0 -z-10 pointer-events-none" aria-hidden>
@@ -125,6 +126,16 @@ export default function LandingPage() {
 
         <div className="flex-1 max-w-7xl w-full mx-auto px-6 sm:px-10 py-12 lg:py-0 grid lg:grid-cols-[1.05fr_1fr] gap-12 items-center">
           <div>
+            <Link
+              href="/#study"
+              className="mb-6 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-crimson-500/60 bg-crimson-500/10 text-xs text-crimson-200 hover:bg-crimson-500/20 transition"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-crimson-400" />
+              <span>
+                <b className="text-white">New:</b> turn any YouTube lecture into notes & mind maps
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
             <p className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.35em] text-crimson-500">
               <span className="h-px w-9 bg-crimson-500" />
               Free online media converter
@@ -194,6 +205,8 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      <StudyShowcase />
 
       {/* ---------- Matrix ---------- */}
       <section className="max-w-7xl mx-auto px-6 sm:px-10 py-24 space-y-10">
